@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Simulador de painel solar fotovoltaico</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--tx:#1d1d1b;--mut:#6b6a63;--bd:#dedcd3;--ac:#e8890c;--ac2:#2a6fdb;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15161a;--card:#1f2127;--tx:#ececE6;--mut:#9a9a92;--bd:#32343c;--ac:#ffa726;--ac2:#6aa5ff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#15161a;--card:#1f2127;--tx:#ececE6;--mut:#9a9a92;--bd:#32343c;--ac:#ffa726;--ac2:#6aa5ff;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1000px;margin:0 auto;padding:14px}
+h1{font-size:20px;margin:4px 0 12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:12px}
+canvas{width:100%;display:block;border-radius:8px}
+#sky{height:240px}#chart{height:200px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.m{background:var(--bg);border-radius:8px;padding:8px 10px}
+.m b{display:block;font-size:20px}.m span{font-size:12px;color:var(--mut)}
+.m.big b{color:var(--ac);font-size:26px}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 18px}
+label{display:block;font-size:13px;color:var(--mut)}label b{color:var(--tx);float:right}
+input[type=range]{width:100%;accent-color:var(--ac)}
+select,button{font:inherit;padding:7px 10px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx)}
+button{cursor:pointer}button.p{background:var(--ac);color:#111;border-color:var(--ac);font-weight:600}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+small{color:var(--mut)}
+</style></head><body><main>
+<h1>☀️ Simulador de painel solar fotovoltaico</h1>
+<div class="card"><canvas id="sky"></canvas></div>
+<div class="grid" id="mets"></div>
+<div class="card" style="margin-top:12px"><canvas id="chart"></canvas>
+<small>Curva de potência ao longo do dia com os parâmetros atuais. A linha vertical marca a hora selecionada.</small></div>
+<div class="card"><div class="ctl">
+<div><label>Hora solar <b id="vh"></b></label><input id="h" type="range" min="0" max="24" step="0.05" value="12"></div>
+<div><label>Dia do ano <b id="vd"></b></label><input id="d" type="range" min="1" max="365" value="337"></div>
+<div><label>Localização</label><select id="loc"></select></div>
+<div><label>Latitude <b id="vlat"></b></label><input id="lat" type="range" min="-66" max="66" step="0.1" value="-22.4"></div>
+<div><label>Inclinação do painel <b id="vt"></b></label><input id="tilt" type="range" min="0" max="90" value="22"></div>
+<div><label>Orientação (azimute) <b id="va"></b></label><input id="az" type="range" min="0" max="360" value="0"></div>
+<div><label>Temperatura média do ar <b id="vta"></b></label><input id="ta" type="range" min="-10" max="45" value="24"></div>
+<div><label>Nebulosidade <b id="vc"></b></label><input id="cl" type="range" min="0" max="100" value="0"></div>
+<div><label>Sombreamento (luz direta) <b id="vs"></b></label><input id="sh" type="range" min="0" max="100" value="0"></div>
+</div>
+<div class="row"><button class="p" id="play">▶ Animar o dia</button><button id="opt">Ajustar para o ótimo</button><button id="rst">Restaurar</button></div>
+<small>Azimute: 0° = Norte, 90° = Leste, 180° = Sul, 270° = Oeste. No hemisfério Sul o ideal é apontar para o Norte.</small></div>
+<div class="card"><small><b>Modelo:</b> posição solar por declinação e ângulo horário; irradiância direta pelo modelo de massa de ar de Meinel; componentes difusa e refletida (albedo 0,2); painel de 400 Wp, coeficiente de temperatura −0,35 %/°C, NOCT 45 °C e perdas do sistema de 10 %. É um modelo simplificado, ideal para estudo.</small></div>
+</main>
+<script>
+const $=id=>document.getElementById(id),R=Math.PI/180;
+const LOCS=[["Itajubá, MG",-22.4,.95],["Fortaleza, CE",-3.7,1],["Porto Alegre, RS",-30,.9],["Quito, Equador",-.2,.95],["Deserto do Atacama",-23.9,1.05],["Berlim",52.5,.8],["Oslo",59.9,.75],["Personalizado",null,.9]];
+$("loc").innerHTML=LOCS.map((l,i)=>`<option value="${i}">${l[0]}</option>`).join("");
+const DEF={h:12,d:337,lat:-22.4,tilt:22,az:0,ta:24,cl:0,sh:0};
+const P={...DEF},K={k:.95},PSTC=400;
+const ids=["h","d","lat","tilt","az","ta","cl","sh"];
+function read(){ids.forEach(i=>P[i]=+$(i==="tilt"?"tilt":i).value)}
+function calc(h,Tm){
+ const dec=23.45*Math.sin(R*360/365*(284+P.d))*R,w=15*(h-12)*R,f=P.lat*R;
+ const U=Math.sin(f)*Math.sin(dec)+Math.cos(f)*Math.cos(dec)*Math.cos(w);
+ const E=-Math.cos(dec)*Math.sin(w),N=Math.cos(f)*Math.sin(dec)-Math.sin(f)*Math.cos(dec)*Math.cos(w);
+ let az=Math.atan2(E,N)/R;if(az<0)az+=360;
+ const alt=Math.asin(Math.max(-1,Math.min(1,U)))/R,b=P.tilt*R,g=P.az*R,c=P.cl/100,s=P.sh/100;
+ const cosT=E*Math.sin(b)*Math.sin(g)+N*Math.sin(b)*Math.cos(g)+U*Math.cos(b);
+ const Ta=P.ta+5*Math.cos(2*Math.PI*(h-15)/24);
+ const o={alt,az,cosT,Ta,poa:0,tc:Ta,pw:0,ang:Math.acos(Math.max(-1,Math.min(1,cosT)))/R,ghi:0};
+ if(U<=0.01)return o;
+ const AM=1/U,dnic=1353*Math.pow(.7,Math.pow(AM,.678))*K.k;
+ const dni=dnic*(1-.9*c),dhi=dnic*(.1+.2*c),ghi=dni*U+dhi;
+ const poa=dni*Math.max(cosT,0)*(1-s)+dhi*(1+Math.cos(b))/2*(1-.3*s)+.2*ghi*(1-Math.cos(b))/2;
+ const tc=Ta+poa*25/800,pw=PSTC*poa/1000*(1-.0035*(tc-25))*.9;
+ return {...o,poa,tc,pw:Math.max(pw,0),ghi};
+}
+function daily(){let e=0,pk=0;for(let h=0;h<24;h+=.1){const r=calc(h);e+=r.pw*.1;pk=Math.max(pk,r.pw)}return{e:e/1000,pk}}
+const cs=$("sky"),cc=$("chart");
+function fit(c){const r=c.getBoundingClientRect(),d=devicePixelRatio||1;c.width=r.width*d;c.height=r.height*d;const x=c.getContext("2d");x.setTransform(d,0,0,d,0,0);return[x,r.width,r.height]}
+const cssv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function drawSky(r){
+ const[x,W,H]=fit(cs),hor=H*.74,dayf=Math.max(0,Math.min(1,(r.alt+6)/20));
+ const g=x.createLinearGradient(0,0,0,hor),mix=(a,b)=>Math.round(a+(b-a)*dayf);
+ g.addColorStop(0,`rgb(${mix(8,60)},${mix(12,130)},${mix(30,220)})`);g.addColorStop(1,`rgb(${mix(20,170)},${mix(28,210)},${mix(55,245)})`);
+ x.fillStyle=g;x.fillRect(0,0,W,hor);
+ x.fillStyle=dayf>.3?"#5d7a45":"#1f2a1c";x.fillRect(0,hor,W,H-hor);
+ const X=a=>a/360*W,Y=al=>hor-al/90*(hor-16);
+ x.fillStyle="rgba(255,255,255,.35)";
+ for(let h=0;h<24;h+=.25){const q=calc(h);if(q.alt>0){x.beginPath();x.arc(X(q.az),Y(q.alt),1.6,0,7);x.fill()}}
+ x.fillStyle="rgba(255,255,255,.8)";x.font="11px system-ui";
+ [["N",0],["L",90],["S",180],["O",270],["N",360]].forEach(([t,a])=>x.fillText(t,Math.min(W-10,Math.max(2,X(a)-3)),hor-4));
+ const c=P.cl/100;x.fillStyle=`rgba(${dayf>.3?255:90},${dayf>.3?255:90},${dayf>.3?255:100},${.85*c})`;
+ [[.15,.2],[.38,.32],[.62,.18],[.85,.3],[.5,.1]].forEach(([a,b])=>{x.beginPath();x.ellipse(a*W,b*hor,50+c*30,14+c*10,0,0,7);x.fill()});
+ const px=X(P.az);x.fillStyle="#ff4d4d";x.beginPath();x.moveTo(px,hor);x.lineTo(px-6,hor+10);x.lineTo(px+6,hor+10);x.fill();
+ x.fillStyle="#fff";x.fillText("painel aponta aqui",Math.min(W-95,Math.max(2,px-40)),hor+22);
+ const cx=W/2,cy=H-22,L=Math.min(90,W*.22),b=P.tilt*R;
+ const ex=cx+L*Math.cos(b),ey=cy-L*Math.sin(b);
+ if(r.alt>-2){const sx=X(r.az),sy=Y(r.alt);
+  if(r.alt>0){x.strokeStyle=`rgba(255,220,80,${.2+.6*Math.min(1,r.poa/800)})`;x.setLineDash([6,5]);x.lineWidth=2;x.beginPath();x.moveTo(sx,sy);x.lineTo((cx+ex)/2,(cy+ey)/2);x.stroke();x.setLineDash([])}
+  x.fillStyle="#ffd34d";x.shadowColor="#ffb300";x.shadowBlur=18;x.beginPath();x.arc(sx,sy,10,0,7);x.fill();x.shadowBlur=0}
+ x.strokeStyle="#cfd8dc";x.lineWidth=3;x.beginPath();x.moveTo(cx+L*.5*Math.cos(b),cy-L*.5*Math.sin(b));x.lineTo(cx+L*.5*Math.cos(b),cy+4);x.stroke();
+ x.save();x.translate(cx,cy);x.rotate(-b);x.fillStyle="#1b3a8a";x.strokeStyle="#9fb4e8";x.lineWidth=1;x.fillRect(0,-5,L,5);x.strokeRect(0,-5,L,5);
+ if(P.sh>0){x.fillStyle=`rgba(0,0,0,${P.sh/100*.8})`;x.fillRect(0,-5,L,5)}x.restore();
+ x.fillStyle="#fff";x.fillText(`inclinação ${P.tilt}°`,cx-L*.5,cy+16);
+}
+function drawChart(r){
+ const[x,W,H]=fit(cc),m={l:38,r:10,t:10,b:24},w=W-m.l-m.r,h=H-m.t-m.b;
+ const pts=[];let mx=PSTC*1.05;
+ for(let t=0;t<=24;t+=.1)pts.push(calc(t).pw);
+ const ty=cssv("--mut"),ac=cssv("--ac"),bd=cssv("--bd");
+ x.font="11px system-ui";x.fillStyle=ty;x.strokeStyle=bd;x.lineWidth=1;
+ for(let i=0;i<=4;i++){const v=mx*i/4,y=m.t+h-h*i/4;x.beginPath();x.moveTo(m.l,y);x.lineTo(W-m.r,y);x.stroke();x.fillText(Math.round(v)+" W",2,y+4)}
+ for(let t=0;t<=24;t+=4)x.fillText(t+"h",m.l+w*t/24-8,H-6);
+ x.beginPath();pts.forEach((p,i)=>{const X=m.l+w*i/(pts.length-1),Y=m.t+h-h*p/mx;i?x.lineTo(X,Y):x.moveTo(X,Y)});
+ x.strokeStyle=ac;x.lineWidth=2.5;x.stroke();x.lineTo(m.l+w,m.t+h);x.lineTo(m.l,m.t+h);x.fillStyle=ac+"33";x.fill();
+ const X=m.l+w*P.h/24,Y=m.t+h-h*r.pw/mx;
+ x.strokeStyle=cssv("--ac2");x.lineWidth=1.5;x.beginPath();x.moveTo(X,m.t);x.lineTo(X,m.t+h);x.stroke();
+ x.fillStyle=cssv("--ac2");x.beginPath();x.arc(X,Y,5,0,7);x.fill();
+}
+function hh(t){const H=Math.floor(t),M=Math.round((t-H)*60);return String(M==60?H+1:H).padStart(2,"0")+":"+String(M==60?0:M).padStart(2,"0")}
+function update(){
+ read();const r=calc(P.h),dd=daily(),dt=new Date(2026,0,P.d);
+ $("vh").textContent=hh(P.h);$("vd").textContent=dt.toLocaleDateString("pt-BR",{day:"numeric",month:"long"});
+ $("vlat").textContent=P.lat.toFixed(1)+"°";$("vt").textContent=P.tilt+"°";$("va").textContent=P.az+"°";
+ $("vta").textContent=P.ta+" °C";$("vc").textContent=P.cl+" %";$("vs").textContent=P.sh+" %";
+ const loss=r.poa>0?(.0035*(r.tc-25)*100):0;
+ const M=(l,v,u,c)=>`<div class="m ${c||""}"><span>${l}</span><b>${v}${u}</b></div>`;
+ $("mets").innerHTML=M("Potência agora",r.pw.toFixed(0)," W","big")+M("Energia no dia",dd.e.toFixed(2)," kWh","big")+
+  M("Irradiância no plano",r.poa.toFixed(0)," W/m²")+M("Temp. da célula",r.alt>0?r.tc.toFixed(1):r.Ta.toFixed(1)," °C")+
+  M("Perda por temperatura",loss.toFixed(1)," %")+M("Elevação do Sol",r.alt.toFixed(1),"°")+
+  M("Azimute do Sol",r.az.toFixed(0),"°")+M("Ângulo de incidência",r.alt>0?r.ang.toFixed(0):"–",r.alt>0?"°":"")+M("Pico do dia",dd.pk.toFixed(0)," W");
+ drawSky(r);drawChart(r);
+}
+ids.forEach(i=>$(i).addEventListener("input",()=>{if(["lat"].includes(i)){$("loc").value=LOCS.length-1;K.k=LOCS[LOCS.length-1][2]}update()}));
+$("loc").onchange=e=>{const l=LOCS[+e.target.value];if(l[1]!==null)$("lat").value=l[1];K.k=l[2];update()};
+$("opt").onclick=()=>{read();$("tilt").value=Math.min(90,Math.round(Math.abs(P.lat)*.9+3));$("az").value=P.lat<0?0:180;update()};
+$("rst").onclick=()=>{ids.forEach(i=>$(i).value=DEF[i]);$("loc").value=0;K.k=.95;update()};
+let tm=null;$("play").onclick=()=>{if(tm){clearInterval(tm);tm=null;$("play").textContent="▶ Animar o dia";return}
+ $("play").textContent="⏸ Pausar";tm=setInterval(()=>{let v=+$("h").value+.1;if(v>24)v=0;$("h").value=v;update()},50)};
+addEventListener("resize",update);update();
+</script></body></html>
