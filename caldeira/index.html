@@ -79,7 +79,7 @@ function tsPath(c){const pts=[],pb=c.pb,pc=c.pc;
  pts.push([sg(pb),c.Tb]);for(let k=1;k<=12;k++){const d=c.st1.sup*k/12;pts.push([sSH(pb,d),c.Tb+d])}
  if(c.A){pts.push([c.A.s,c.A.T]);const pr=c.R.p,Tr=Tsa(pr),d0=c.A.x<1?0:c.A.sup;if(c.A.x<1)pts.push([sg(pr),Tr]);for(let k=1;k<=8;k++){const d=d0+(c.R.sup-d0)*k/8;pts.push([sSH(pr,d),Tr+d])}}
  pts.push([c.E.s,c.E.T]);if(c.E.sup!==undefined)for(let k=1;k<=8;k++){const d=c.E.sup*(1-k/8);pts.push([sSH(pc,d),c.T3+d])}
- pts.push([sg(pc),c.T3],[sf(pc),c.T3],[sf(pc),c.T4]);return pts}
+ pts.push([sf(pc),c.T3],[sf(pc),c.T4]);return pts}
 function drawTS(c){const[x,W,H]=fit($("c1")),m={l:44,r:10,t:10,b:30},w=W-m.l-m.r,h=H-m.t-m.b,X=v=>m.l+w*v/10,Y=v=>m.t+h-h*v/700,mu=cssv("--mut"),bd=cssv("--bd"),ac=cssv("--ac"),b2=cssv("--ac2");
  x.font="11px system-ui";x.lineWidth=1;
  for(let i=0;i<=7;i++){const y=Y(i*100);x.strokeStyle=bd;x.beginPath();x.moveTo(m.l,y);x.lineTo(W-m.r,y);x.stroke();x.fillStyle=mu;x.fillText(i*100+" °C",2,y+4)}
