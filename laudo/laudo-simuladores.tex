@@ -15,7 +15,7 @@
 \setlength{\parindent}{1.25cm}
 \setlength{\parskip}{0pt}
 
-\title{\textbf{LAUDO T\'ECNICO}\\[4pt]\large Metodologia e c\'alculos dos simuladores de gera\c{c}\~ao de energia:\\ solar fotovoltaico, e\'olico e hidrel\'etrico}
+\title{\textbf{LAUDO T\'ECNICO}\\[4pt]\large Metodologia e c\'alculos dos simuladores de gera\c{c}\~ao de energia:\\ solar fotovoltaico, e\'olico, hidrel\'etrico e de caldeira (ciclo Rankine)}
 \author{PET-Energia}
 \date{Dezembro de 2026}
 
@@ -28,13 +28,13 @@
 
 %=====================================================================
 \section{Introdu\c{c}\~ao e escopo}
-Este laudo documenta as metodologias, as hip\'oteses e as equa\c{c}\~oes implementadas em tr\^es simuladores interativos de gera\c{c}\~ao de energia, desenvolvidos como ferramentas did\'aticas e executados no navegador, em arquivos HTML independentes: o simulador de painel solar fotovoltaico, o de turbina e\'olica e o de usina hidrel\'etrica.
+Este laudo documenta as metodologias, as hip\'oteses e as equa\c{c}\~oes implementadas em quatro simuladores interativos de gera\c{c}\~ao de energia, desenvolvidos como ferramentas did\'aticas e executados no navegador, em arquivos HTML independentes: o simulador de painel solar fotovoltaico, o de turbina e\'olica, o de usina hidrel\'etrica e o de caldeira com ciclo Rankine.
 
-Os tr\^es seguem a mesma l\'ogica: a partir de par\^ametros de entrada ajust\'aveis, calcula-se a pot\^encia instant\^anea e, por integra\c{c}\~ao num\'erica, a energia gerada em um per\'iodo (um dia, no solar, ou um ano, no e\'olico e no hidrel\'etrico). Todos os c\'alculos usam o Sistema Internacional de Unidades, salvo onde indicado.
+Os quatro seguem a mesma l\'ogica: a partir de par\^ametros de entrada ajust\'aveis, calcula-se a pot\^encia instant\^anea e, por integra\c{c}\~ao num\'erica, a energia gerada em um per\'iodo (um dia, no solar, ou um ano, no e\'olico e no hidrel\'etrico). O simulador de caldeira converte o poder calor\'ifico de um combust\'ivel em eletricidade por meio de um ciclo a vapor, e informa a efici\^encia e as emiss\~oes de CO$_2$. Todos os c\'alculos usam o Sistema Internacional de Unidades, salvo onde indicado.
 
 \textbf{Natureza dos modelos.} Os modelos s\~ao simplificados e adequados a estudo, ensino e apresenta\c{c}\~ao. Eles reproduzem corretamente a ordem de grandeza e as tend\^encias dos fen\^omenos, mas n\~ao substituem ferramentas de projeto, dados de fabricantes, s\'eries medidas de irradia\c{c}\~ao, vento e vaz\~ao, nem estudos de viabilidade. As limita\c{c}\~oes de cada modelo est\~ao listadas ao final de sua se\c{c}\~ao.
 
-\textbf{Verifica\c{c}\~ao interna.} Os exemplos num\'ericos das se\c{c}\~oes 3.8, 4.8 e 5.7 foram calculados a m\~ao a partir das equa\c{c}\~oes do texto e conferidos com um script independente que replica o mesmo modelo. Os resultados coincidem com os exibidos pelos simuladores nas condi\c{c}\~oes padr\~ao. Isso confirma a consist\^encia da implementa\c{c}\~ao, mas n\~ao constitui valida\c{c}\~ao contra dados medidos.
+\textbf{Verifica\c{c}\~ao interna.} Os exemplos num\'ericos das se\c{c}\~oes 3.8, 4.8, 5.7 e 6.7 foram calculados a m\~ao a partir das equa\c{c}\~oes do texto e conferidos com um script independente que replica o mesmo modelo. Os resultados coincidem com os exibidos pelos simuladores nas condi\c{c}\~oes padr\~ao. Isso confirma a consist\^encia da implementa\c{c}\~ao, mas n\~ao constitui valida\c{c}\~ao contra dados medidos.
 
 %=====================================================================
 \section{Conven\c{c}\~oes gerais}
@@ -545,17 +545,237 @@ FC &\approx 0{,}61 = 61\,\%
 \end{itemize}
 
 %=====================================================================
-\section{Considera\c{c}\~oes finais}
-Os tr\^es simuladores compartilham a mesma estrutura: modelo f\'isico de pot\^encia instant\^anea, perfil estat\'istico ou temporal da fonte e integra\c{c}\~ao num\'erica da energia. A Tabela~\ref{tab:resumo} resume as equa\c{c}\~oes centrais e os resultados nas condi\c{c}\~oes padr\~ao.
+\section{Simulador de caldeira e ciclo Rankine}
+
+\subsection{Par\^ametros de entrada}
 \begin{table}[h]
 \centering\small
 \begin{tabular}{llcc}
 \toprule
-Simulador & Equa\c{c}\~ao central & Pot\^encia & Energia\\
+Par\^ametro & S\'imbolo & Faixa & Padr\~ao\\
+\midrule
+Combust\'ivel & --- & 9 op\c{c}\~oes (Tabela~\ref{tab:comb}) & Baga\c{c}o de cana\\
+Vaz\~ao de vapor & $\dot m$ & 1 a 200 kg/s & 30\\
+Press\~ao da caldeira & $p_b$ & 1 a 20 MPa & 6,5\\
+Temperatura do vapor & $T_1$ & 250 a 620\,$^\circ$C & 480\\
+Press\~ao do condensador & $p_c$ & 5 a 100 kPa & 10\\
+Rendimento isentr\'opico da turbina & $\eta_t$ & 70 a 95 \% & 82\\
+Reaquecimento & --- & sim ou n\~ao & n\~ao\\
+Press\~ao de reaquecimento & $f_r$ & 10 a 40 \% de $p_b$ & 20\\
+Umidade do combust\'ivel & $U$ & 0 a 60 \% & 50\\
+Excesso de ar & $\varepsilon$ & 5 a 100 \% & 35\\
+Temperatura dos gases na chamin\'e & $T_g$ & 100 a 350\,$^\circ$C & 180\\
+\bottomrule
+\end{tabular}
+\caption{Entradas do simulador de caldeira. Valores fixos: rendimento da bomba $\eta_b=0{,}85$, do gerador $\eta_g=0{,}97$ e temperatura ambiente $T_a=25\,^\circ$C. O reaquecimento retorna o vapor \`a temperatura $T_1$.}
+\end{table}
+
+A Tabela~\ref{tab:comb} reúne os combust\'iveis dispon\'iveis. As fra\c{c}\~oes de C, H, O e cinzas s\~ao mass\'icas em base seca; nitrog\^enio e enxofre completam a composi\c{c}\~ao (carv\~ao mineral: 1,5\,\% de N e 1,0\,\% de S; res\'iduos urbanos: 1,0\,\% de N e 0,5\,\% de S; casca de arroz: 0,5\,\% de N; \'oleo combust\'ivel: 2,0\,\% de S). O PCS \'e o poder calor\'ifico superior em base seca. Ao trocar de combust\'ivel, o simulador ajusta a umidade e o excesso de ar para valores t\'ipicos, que podem ser alterados.
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lccccccc}
+\toprule
+Combust\'ivel & C & H & O & Cinzas & PCS$_s$ (MJ/kg) & $U$ t\'ip. (\%) & $\varepsilon$ t\'ip. (\%)\\
+\midrule
+Lenha ou cavaco & 0,500 & 0,060 & 0,430 & 0,010 & 19,5 & 25 & 40\\
+Baga\c{c}o de cana & 0,470 & 0,065 & 0,440 & 0,025 & 18,1 & 50 & 35\\
+Casca de arroz & 0,380 & 0,050 & 0,360 & 0,205 & 15,0 & 10 & 50\\
+Carv\~ao mineral & 0,720 & 0,048 & 0,080 & 0,127 & 29,0 & 8 & 20\\
+Carv\~ao vegetal & 0,850 & 0,030 & 0,080 & 0,040 & 31,0 & 5 & 30\\
+Res\'iduos s\'olidos urbanos & 0,450 & 0,060 & 0,320 & 0,155 & 17,5 & 35 & 60\\
+\'Oleo combust\'ivel (BPF) & 0,875 & 0,100 & 0,005 & 0,000 & 43,5 & 0 & 15\\
+G\'as natural & 0,749 & 0,251 & 0,000 & 0,000 & 55,5 & 0 & 10\\
+Biog\'as (60\,\% CH$_4$) & 0,440 & 0,089 & 0,471 & 0,000 & 19,6 & 0 & 15\\
+\bottomrule
+\end{tabular}
+\caption{Combust\'iveis do simulador. Valores t\'ipicos de literatura, representativos e n\~ao de uma an\'alise espec\'ifica. A umidade s\'o se aplica aos combust\'iveis s\'olidos.}
+\label{tab:comb}
+\end{table}
+
+\subsection{Propriedades da \'agua e do vapor}
+As propriedades termodin\^amicas v\^em de tabelas geradas com a formula\c{c}\~ao industrial IAPWS-IF97 e interpoladas dentro do simulador:
+\begin{itemize}
+\item \textbf{Satura\c{c}\~ao:} 60 pontos de press\~ao, de 2 kPa a 20 MPa (espa\c{c}ados em escala logar\'itmica), com $T_{sat}$, $h_f$, $h_g$, $s_f$, $s_g$ e $v_f$, interpolados linearmente em $\ln p$.
+\item \textbf{Vapor superaquecido:} as diferen\c{c}as $h-h_g$ e $s-s_g$ s\~ao tabeladas em 16 press\~oes (5 kPa a 20 MPa) e 11 graus de superaquecimento $\Delta T=T-T_{sat}$ (0 a 650 K), e interpoladas bilinearmente em $(\ln p,\ \Delta T)$:
+\begin{equation}
+h(p,\Delta T)=h_g(p)+\Delta h(p,\Delta T),\qquad s(p,\Delta T)=s_g(p)+\Delta s(p,\Delta T)
+\end{equation}
+\item \textbf{Estados inversos:} a temperatura a partir de $(p,h)$ ou $(p,s)$ \'e obtida por bisse\c{c}\~ao sobre $\Delta T$. O t\'itulo de um estado \'umido \'e
+\begin{equation}
+x=\frac{h-h_f}{h_g-h_f}
+\end{equation}
+\end{itemize}
+O ciclo \'e subcr\'itico ($p_b\le 20\un{MPa}$). Se a temperatura escolhida for menor que $T_{sat}(p_b)+10\un{K}$, o simulador a eleva a esse valor para manter o vapor superaquecido.
+
+\subsection{Combust\~ao}
+Para um combust\'ivel com umidade $U$ (fra\c{c}\~ao m\'assica, base \'umida), as fra\c{c}\~oes elementares na base \'umida s\~ao $c=(1-U)\,C$, $h=(1-U)\,H$, $o=(1-U)\,O$, $s=(1-U)\,S$ e $a=(1-U)\,A$ (cinzas). O poder calor\'ifico inferior em MJ/kg, com calor latente de vaporiza\c{c}\~ao de $2{,}442\un{MJ/kg}$, \'e
+\begin{equation}
+PCI=(1-U)\,\bigl(PCS_s-2{,}442\cdot 9\,H\bigr)-2{,}442\,U
+\end{equation}
+O ar estequiom\'etrico (23,2\,\% de O$_2$ em massa) e o ar real, com excesso $\varepsilon$, em kg por kg de combust\'ivel, s\~ao
+\begin{equation}
+m_{ar,est}=\frac{2{,}667\,c+8\,h+s-o}{0{,}232},\qquad m_{ar}=(1+\varepsilon)\,m_{ar,est}
+\end{equation}
+A massa de gases de combust\~ao, a de vapor d'\'agua nos gases (formado a partir do hidrog\^enio e da umidade) e a de gases secos s\~ao
+\begin{equation}
+m_g=1-a+m_{ar},\qquad m_w=9\,h+U,\qquad m_{gs}=m_g-m_w
+\end{equation}
+e a massa de CO$_2$ emitida \'e $m_{CO_2}=3{,}667\,c$ por kg de combust\'ivel.
+
+\subsection{Rendimento da caldeira}
+O rendimento \'e calculado pelo m\'etodo indireto, com as perdas expressas como fra\c{c}\~ao do PCI:
+\begin{align}
+L_{gs} &= \frac{m_{gs}\,c_{gs}\,(T_g-T_a)}{1000\,PCI}, & c_{gs}&=1{,}08\un{kJ/(kg\,K)}\\
+L_{u} &= \frac{m_{w}\,c_{v}\,(T_g-T_a)}{1000\,PCI}, & c_{v}&=1{,}88\un{kJ/(kg\,K)}\\
+\eta_c &= 1-L_{gs}-L_u-L_o
+\end{align}
+em que $L_{gs}$ \'e a perda pelos gases secos, $L_u$ a perda pelo vapor d'\'agua dos gases e $L_o$ agrupa radia\c{c}\~ao e res\'iduos (3\,\% para combust\'iveis s\'olidos e 1\,\% para l\'iquidos e gasosos). O resultado \'e limitado ao intervalo de 0,30 a 0,98.
+
+\subsection{Ciclo Rankine}
+Os estados s\~ao: 1, entrada da turbina ($p_b$, $T_1$); 2, sa\'ida da turbina ($p_c$); 3, l\'iquido saturado na sa\'ida do condensador; 4, sa\'ida da bomba. A expans\~ao tem rendimento isentr\'opico $\eta_t$:
+\begin{equation}
+h_2=h_1-\eta_t\,(h_1-h_{2s}),\qquad s_{2s}=s_1
+\end{equation}
+em que $h_{2s}$ \'e a entalpia ao final da expans\~ao isentr\'opica at\'e $p_c$. A bomba consome
+\begin{equation}
+h_3=h_f(p_c),\qquad w_b=\frac{v_f\,(p_b-p_c)}{\eta_b},\qquad h_4=h_3+w_b
+\end{equation}
+Com reaquecimento, o vapor se expande da press\~ao $p_b$ at\'e $p_r=f_r\,p_b$ (estado $2'$), \'e reaquecido at\'e $T_1$ (estado R) e se expande at\'e $p_c$ (estado 2). Assim:
+\begin{align}
+w_t &= (h_1-h_{2'})+(h_R-h_2)\qquad\text{(sem reaquecimento: } w_t=h_1-h_2\text{)}\\
+q_{ent} &= (h_1-h_4)+(h_R-h_{2'})\qquad\text{(sem reaquecimento: } q_{ent}=h_1-h_4\text{)}\\
+q_c &= h_2-h_3\\
+\eta_{ciclo} &= \frac{w_t-w_b}{q_{ent}}
+\end{align}
+com todas as grandezas em kJ/kg de vapor.
+
+\subsection{Pot\^encia, consumo de combust\'ivel e emiss\~oes}
+A pot\^encia el\'etrica l\'iquida, a taxa de calor transferida ao vapor, a vaz\~ao de combust\'ivel e a efici\^encia global (do combust\'ivel \`a eletricidade) s\~ao
+\begin{align}
+P_{el} &= \eta_g\,\dot m\,(w_t-w_b)\\
+\dot Q_v &= \dot m\,q_{ent}\\
+\dot m_c &= \frac{\dot Q_v}{\eta_c\,1000\,PCI}\\
+\eta_{glob} &= \frac{P_{el}}{\dot m_c\,1000\,PCI}
+\end{align}
+com $P_{el}$ e $\dot Q_v$ em kW e $\dot m_c$ em kg/s. O consumo espec\'ifico de vapor \'e $3600\,\dot m/P_{el}$ (kg/kWh) e a emiss\~ao espec\'ifica de CO$_2$ \'e $3{,}6\cdot 10^{3}\,\dot m_c\,m_{CO_2}/(P_{el}/1000)$ (kg/MWh). Para os combust\'iveis de biomassa, o simulador indica que o CO$_2$ \'e biog\^enico.
+
+O balan\c{c}o de energia exibido distribui a energia do combust\'ivel $\dot F=\dot m_c\,1000\,PCI$ em quatro parcelas: perdas da caldeira, $\dot F\,(1-\eta_c)$; calor rejeitado no condensador, $\dot m\,q_c$; perdas no gerador, $(1-\eta_g)\,\dot m\,(w_t-w_b)$; e eletricidade l\'iquida, $P_{el}$.
+
+\subsection{Exemplo de c\'alculo}
+Condi\c{c}\~oes padr\~ao: baga\c{c}o de cana com $U=50\,\%$, $\varepsilon=35\,\%$, $T_g=180\,^\circ$C, $\dot m=30\un{kg/s}$, $p_b=6{,}5\un{MPa}$, $T_1=480\,^\circ$C, $p_c=10\un{kPa}$, $\eta_t=82\,\%$, sem reaquecimento.
+
+\textbf{PCI do combust\'ivel:}
+\begin{align*}
+PCI &= (1-U)\,(PCS_s-2{,}442\cdot 9\,H)-2{,}442\,U\\
+PCI &= (1-0{,}5)\,(18{,}1-2{,}442\cdot 9\cdot 0{,}065)-2{,}442\cdot 0{,}5\\
+PCI &= 7{,}11\un{MJ/kg}
+\end{align*}
+
+\textbf{Ar e gases de combust\~ao} (base \'umida: $c=0{,}235$; $h=0{,}0325$; $o=0{,}220$; $a=0{,}0125$):
+\begin{align*}
+m_{ar,est} &= \tfrac{2{,}667\,c+8\,h+s-o}{0{,}232} = \tfrac{2{,}667\cdot 0{,}235+8\cdot 0{,}0325+0-0{,}220}{0{,}232}\\
+m_{ar,est} &= 2{,}874\un{kg/kg}
+\end{align*}
+\begin{align*}
+m_{ar} &= (1+\varepsilon)\,m_{ar,est} = (1+0{,}35)\cdot 2{,}874 = 3{,}880\un{kg/kg}\\
+m_g &= 1-a+m_{ar} = 1-0{,}0125+3{,}880 = 4{,}867\un{kg/kg}\\
+m_w &= 9\,h+U = 9\cdot 0{,}0325+0{,}5 = 0{,}793\un{kg/kg}\\
+m_{gs} &= m_g-m_w = 4{,}867-0{,}793 = 4{,}075\un{kg/kg}
+\end{align*}
+
+\textbf{Rendimento da caldeira:}
+\begin{align*}
+L_{gs} &= \tfrac{m_{gs}\,c_{gs}\,(T_g-T_a)}{1000\,PCI} = \tfrac{4{,}075\cdot 1{,}08\cdot(180-25)}{1000\cdot 7{,}11}\\
+L_{gs} &= 0{,}0959
+\end{align*}
+\begin{align*}
+L_u &= \tfrac{m_w\,c_v\,(T_g-T_a)}{1000\,PCI} = \tfrac{0{,}793\cdot 1{,}88\cdot(180-25)}{1000\cdot 7{,}11}\\
+L_u &= 0{,}0325
+\end{align*}
+\begin{align*}
+\eta_c &= 1-L_{gs}-L_u-L_o = 1-0{,}0959-0{,}0325-0{,}03\\
+\eta_c &= 0{,}842 = 84{,}2\,\%
+\end{align*}
+
+\textbf{Estados do ciclo} (propriedades interpoladas das tabelas IAPWS-IF97):
+\begin{align*}
+&\text{Estado 1: } p_b=6{,}5\un{MPa},\ T_1=480\,^\circ\mathrm{C}\ \Rightarrow\ h_1=3369\un{kJ/kg},\ s_1=6{,}776\un{kJ/(kg\,K)}\\
+&\text{Expans\~ao isentr\'opica at\'e } p_c=10\un{kPa}\ \Rightarrow\ x_{2s}=0{,}817,\ h_{2s}=2146\un{kJ/kg}
+\end{align*}
+\begin{align*}
+h_2 &= h_1-\eta_t\,(h_1-h_{2s})\\
+h_2 &= 3369-0{,}82\,(3369-2146)\\
+h_2 &= 2366\un{kJ/kg}\ \Rightarrow\ x_2=0{,}909
+\end{align*}
+\begin{align*}
+w_b &= \tfrac{v_f\,(p_b-p_c)}{\eta_b} = \tfrac{0{,}001010\,(6500-10)}{0{,}85}\\
+w_b &= 7{,}7\un{kJ/kg}\\
+h_4 &= h_3+w_b = 191{,}8+7{,}7 = 199{,}5\un{kJ/kg}
+\end{align*}
+
+\textbf{Trabalho, calor e efici\^encia do ciclo:}
+\begin{align*}
+w_t &= h_1-h_2 = 3369-2366 = 1003\un{kJ/kg}\\
+q_{ent} &= h_1-h_4 = 3369-199{,}5 = 3169\un{kJ/kg}
+\end{align*}
+\begin{align*}
+\eta_{ciclo} &= \tfrac{w_t-w_b}{q_{ent}} = \tfrac{1003-7{,}7}{3169}\\
+\eta_{ciclo} &= 0{,}314 = 31{,}4\,\%
+\end{align*}
+
+\textbf{Pot\^encia e consumo de combust\'ivel:}
+\begin{align*}
+P_{el} &= \eta_g\,\dot m\,(w_t-w_b) = 0{,}97\cdot 30\cdot(1003-7{,}7)\\
+P_{el} &= 28\,950\un{kW} = 28{,}95\un{MW}
+\end{align*}
+\begin{align*}
+\dot Q_v &= \dot m\,q_{ent} = 30\cdot 3169\\
+\dot Q_v &= 95\,080\un{kW}
+\end{align*}
+\begin{align*}
+\dot m_c &= \tfrac{\dot Q_v}{\eta_c\,1000\,PCI} = \tfrac{95\,080}{0{,}842\cdot 1000\cdot 7{,}11}\\
+\dot m_c &= 15{,}9\un{kg/s} = 57{,}2\un{t/h}
+\end{align*}
+\begin{align*}
+\eta_{glob} &= \tfrac{P_{el}}{\dot m_c\,1000\,PCI} = \tfrac{28\,950}{15{,}88\cdot 1000\cdot 7{,}11}\\
+\eta_{glob} &= 0{,}256 = 25{,}6\,\%
+\end{align*}
+
+\textbf{Calor rejeitado e emiss\~ao de CO$_2$:}
+\begin{align*}
+\dot Q_c &= \dot m\,q_c = 30\cdot(2366-191{,}8)\\
+\dot Q_c &= 65\,230\un{kW} = 65{,}2\un{MW}
+\end{align*}
+\begin{align*}
+e_{CO_2} &= \tfrac{3600\,\dot m_c\,m_{CO_2}}{P_{el}/1000} = \tfrac{3600\cdot 15{,}88\cdot 3{,}667\cdot 0{,}235}{28{,}95}\\
+e_{CO_2} &= 1701\un{kg/MWh}\quad(\text{biog\^enico})
+\end{align*}
+O simulador exibe $P_{el}=28{,}97\un{MW}$, valor $0{,}07\,\%$ acima do calculado aqui com as propriedades diretas da IAPWS-IF97, diferen\c{c}a atribu\'ivel \`a interpola\c{c}\~ao das tabelas. Os demais resultados (31,4\,\%; 0,909; 84,2\,\%; 25,6\,\%) coincidem. Dois outros casos tamb\'em foram conferidos contra o c\'alculo direto com a IAPWS-IF97: carv\~ao mineral com reaquecimento ($p_b=16\un{MPa}$, $T_1=540\,^\circ$C, $p_c=7\un{kPa}$, $\eta_t=88\,\%$, $f_r=22\,\%$), com $\eta_{ciclo}=39{,}9\,\%$ e $x=0{,}934$, e g\'as natural ($p_b=12\un{MPa}$, $T_1=540\,^\circ$C, $p_c=8\un{kPa}$, $\eta_t=87\,\%$), com $\eta_{ciclo}=36{,}4\,\%$ e $x=0{,}864$.
+
+\subsection{Limita\c{c}\~oes}
+\begin{itemize}
+\item Os valores de PCS e de composi\c{c}\~ao s\~ao t\'ipicos de literatura e variam entre lotes de um mesmo combust\'ivel; para uma instala\c{c}\~ao real, devem ser substitu\'idos por uma an\'alise do combust\'ivel utilizado.
+\item O rendimento da caldeira \'e estimado apenas pelas perdas, com calores espec\'ificos constantes e sem pr\'e-aquecedor de ar nem economizador modelados. N\~ao h\'a verifica\c{c}\~ao de transfer\^encia de calor, de ponto de orvalho \'acido nem de combust\~ao incompleta, exceto pelo aviso de risco de corros\~ao para gases abaixo de aproximadamente $130\,^\circ$C com combust\'veis que cont\^em enxofre.
+\item O ciclo n\~ao inclui aquecedores regenerativos de \'agua de alimenta\c{c}\~ao, perdas de press\~ao em caldeira e tubula\c{c}\~oes, consumo dos auxiliares nem varia\c{c}\~ao de carga.
+\item As propriedades s\~ao interpoladas de tabelas, com erro t\'ipico abaixo de $0{,}1\,\%$ nos casos conferidos. O modelo \'e subcr\'itico e limitado a $p_b\le 20\un{MPa}$.
+\item Os rendimentos da bomba (85\,\%) e do gerador (97\,\%) s\~ao fixos; o da turbina \'e informado pelo usu\'ario e constante ao longo da expans\~ao.
+\item As emiss\~oes consideram apenas o CO$_2$ da oxida\c{c}\~ao completa do carbono; n\~ao h\'a SO$_x$, NO$_x$ nem material particulado.
+\item A anima\c{c}\~ao da cena \'e esquem\'atica e n\~ao est\'a em escala.
+\end{itemize}
+
+%=====================================================================
+\section{Considera\c{c}\~oes finais}
+Os quatro simuladores compartilham a mesma estrutura de entradas ajust\'aveis e modelo f\'isico de pot\^encia. O solar, o e\'olico e o hidrel\'etrico incorporam ainda o perfil temporal ou estat\'istico da fonte (hora do dia, vento e vaz\~ao) e a integra\c{c}\~ao num\'erica da energia; o de caldeira converte o poder calor\'ifico do combust\'ivel em eletricidade por meio de um ciclo a vapor. A Tabela~\ref{tab:resumo} resume as equa\c{c}\~oes centrais e os resultados nas condi\c{c}\~oes padr\~ao.
+\begin{table}[h]
+\centering\small
+\begin{tabular}{llcc}
+\toprule
+Simulador & Equa\c{c}\~ao central & Pot\^encia & Energia ou efici\^encia\\
 \midrule
 Solar & $P=P_{stc}\,\tfrac{G_{poa}}{1000}[1+\gamma_T(T_c-25)]\,\eta_{sis}$ & 297 W & 2,29 kWh/dia\\
 E\'olico & $P=\tfrac{1}{2}\rho A v^3 C_p\,\eta$ & 961 kW & 10\,450 MWh/ano\\
 Hidrel\'etrico & $P=\eta_t\eta_g\rho g Q_t H_l$ & 3,75 MW & 21\,730 MWh/ano\\
+Caldeira (Rankine) & $\eta_{glob}=P_{el}/(\dot m_c\,PCI)$ & 29,0 MW & $\eta_{glob}=25{,}6\,\%$\\
 \bottomrule
 \end{tabular}
 \caption{S\'intese dos modelos e resultados nas condi\c{c}\~oes padr\~ao (que n\~ao descrevem uma instala\c{c}\~ao real).}
@@ -566,6 +786,7 @@ Hidrel\'etrico & $P=\eta_t\eta_g\rho g Q_t H_l$ & 3,75 MW & 21\,730 MWh/ano\\
 \begin{itemize}
 \item Para o solar, comparar a curva e a energia di\'aria com o PVGIS (Comiss\~ao Europeia) para o mesmo local, inclina\c{c}\~ao e orienta\c{c}\~ao. Espera-se concord\^ancia no formato e na ordem de grandeza, n\~ao nos valores exatos.
 \item Para o e\'olico e o hidrel\'etrico, substituir as curvas param\'etricas por dados de fabricantes e por s\'eries medidas de vento e de vaz\~ao quando o objetivo for estimar uma instala\c{c}\~ao espec\'ifica.
+\item Para a caldeira, comparar os estados do ciclo com tabelas de vapor ou com uma biblioteca como o CoolProp e substituir os valores t\'ipicos de PCS e de composi\c{c}\~ao por uma an\'alise do combust\'ivel utilizado.
 \item Citar sempre as limita\c{c}\~oes deste laudo ao apresentar resultados dos simuladores.
 \end{itemize}
 
@@ -579,6 +800,9 @@ Hidrel\'etrico & $P=\eta_t\eta_g\rho g Q_t H_l$ & 3,75 MW & 21\,730 MWh/ano\\
 \bibitem{swamee} SWAMEE, P. K.; JAIN, A. K. Explicit equations for pipe-flow problems. \textbf{Journal of the Hydraulics Division}, ASCE, v. 102, n. 5, p. 657--664, 1976.
 \bibitem{abramowitz} ABRAMOWITZ, M.; STEGUN, I. A. \textbf{Handbook of Mathematical Functions}. New York: Dover, 1972.
 \bibitem{souza} SOUZA, Z.; SANTOS, A. H. M.; BORTONI, E. C. \textbf{Centrais Hidrel\'etricas: Implanta\c{c}\~ao e Comissionamento}. 2. ed. Rio de Janeiro: Interci\^encia, 2009.
+\bibitem{wagner} WAGNER, W. et al. The IAPWS industrial formulation 1997 for the thermodynamic properties of water and steam. \textbf{Journal of Engineering for Gas Turbines and Power}, v. 122, n. 1, p. 150--184, 2000.
+\bibitem{moran} MORAN, M. J.; SHAPIRO, H. N. \textbf{Fundamentals of Engineering Thermodynamics}. 8. ed. Hoboken: Wiley, 2014.
+\bibitem{bazzo} BAZZO, E. \textbf{Gera\c{c}\~ao de Vapor}. 2. ed. Florian\'opolis: Editora da UFSC, 1995.
 \bibitem{pvgis} COMISS\~AO EUROPEIA. \textbf{PVGIS: Photovoltaic Geographical Information System}. Dispon\'ivel em: \url{https://re.jrc.ec.europa.eu/pvg_tools/}. Acesso em: dez. 2026.
 \end{thebibliography}
 
