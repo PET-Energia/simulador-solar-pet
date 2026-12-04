@@ -5,7 +5,7 @@ Site estático com simuladores interativos (solar, eólico e hidrelétrico) e o 
 ## Estrutura
 ```
 index.html                     página inicial
-solar/ eolico/ hidreletrico/   um simulador por pasta (index.html)
+solar/ eolico/ hidreletrico/ caldeira/   um simulador por pasta (index.html)
 laudo/                         laudo em PDF e código-fonte LaTeX
 shared/nav.js                  barra de navegação
 ```

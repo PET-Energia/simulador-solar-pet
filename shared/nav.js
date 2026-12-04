@@ -7,6 +7,7 @@
     { nome: "Solar", href: "solar/" },
     { nome: "Eólico", href: "eolico/" },
     { nome: "Hidrelétrico", href: "hidreletrico/" },
+    { nome: "Caldeira", href: "caldeira/" },
     { nome: "Laudo (PDF)", href: "laudo/laudo-simuladores.pdf" }
   ];
   const caminho = location.pathname;
