@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Simulador de turbina eólica</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--tx:#1d1d1b;--mut:#6b6a63;--bd:#dedcd3;--ac:#0e9f8e;--ac2:#2a6fdb;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15161a;--card:#1f2127;--tx:#ececE6;--mut:#9a9a92;--bd:#32343c;--ac:#2fd1bd;--ac2:#6aa5ff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#15161a;--card:#1f2127;--tx:#ececE6;--mut:#9a9a92;--bd:#32343c;--ac:#2fd1bd;--ac2:#6aa5ff;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1600px;margin:0 auto;height:calc(100vh - var(--nav-h,0px) - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr);gap:10px 12px;padding:10px 14px}
+h1{grid-column:1/-1;margin:0;font-size:18px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px;margin:0}
+.left,.side{display:flex;flex-direction:column;gap:10px;min-height:0}.side{overflow:auto}
+.pane{display:flex;flex-direction:column;gap:4px;min-height:0}.pane.sky{flex:1.3}.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:1;min-height:0}
+.cv{position:relative;flex:1;min-height:0}.cv canvas{position:absolute;inset:0;width:100%;height:100%;display:block;border-radius:8px}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.m{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:5px 9px}.m b{display:block;font-size:17px}.m span{font-size:11px;color:var(--mut)}.m.big b{color:var(--ac);font-size:21px}
+.ctl{display:grid;gap:7px}label{display:block;font-size:13px;color:var(--mut)}label b{color:var(--tx);float:right}
+input[type=range]{width:100%;accent-color:var(--ac)}select{width:100%;font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx)}
+small{color:var(--mut)}.ct{font-size:12px;color:var(--mut)}.note small{font-size:11px;line-height:1.3}
+@media (max-width:900px){main{display:block;height:auto}.left,.side{margin-bottom:10px}.cv{flex:none;height:260px}.grid{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.row2{display:block}.row2 .card{margin-bottom:10px}.pane.sky{flex:none}}
+</style></head><body>
+<script src="../shared/nav.js" data-base="../"></script><main>
+<h1>🌬️ Simulador de turbina eólica</h1>
+<div class="left">
+<div class="card pane sky"><div class="cv"><canvas id="sc"></canvas></div></div>
+<div class="grid" id="mets"></div>
+<div class="row2">
+<div class="card pane"><span class="ct">Curva de potência (área azul: horas de vento ao longo do ano)</span><div class="cv"><canvas id="c1"></canvas></div></div>
+<div class="card pane"><span class="ct">Coeficiente de potência Cp × razão de velocidade na ponta λ</span><div class="cv"><canvas id="c2"></canvas></div></div>
+</div></div>
+<div class="side"><div class="card"><div class="ctl" id="ctl"></div></div>
+<div class="card note"><small><b>Modelo:</b> P = ½·ρ·A·v³·Cp·η, com perfil de vento em lei de potência v(h) = v₁₀·(h/10)^α, densidade do ar pela altitude e temperatura, Cp(λ) paramétrico por tipo de turbina e número de pás, η = 92 % (caixa e gerador), partida em 3 m/s e parada em 25 m/s. Energia anual com distribuição de Weibull, tomando o vento ajustado como média anual. É um modelo simplificado, ideal para estudo.</small></div></div>
+</main>
+<script>
+const $=id=>document.getElementById(id),nf=(v,d)=>v.toLocaleString("pt-BR",{minimumFractionDigits:d,maximumFractionDigits:d});
+const C=[["n","Número de pás",1,6,1,3," "],["D","Diâmetro do rotor",2,170,1,90," m"],["H","Altura da torre",5,150,1,100," m"],["v","Vento a 10 m de altura",0,30,.1,6," m/s"],["vr","Velocidade nominal",8,16,.5,12," m/s"],["T","Temperatura do ar",-10,45,1,20," °C"],["alt","Altitude do local",0,4000,50,0," m"],["k","Forma de Weibull (k)",1.5,3,.1,2," "]];
+const EX=[["Onshore de 2 MW",{ty:"h",n:3,D:90,H:100,v:6,vr:12,te:".14"}],["Offshore de grande porte",{ty:"h",n:3,D:160,H:110,v:8,vr:12.5,te:".10"}],["Microturbina doméstica",{ty:"h",n:3,D:3,H:12,v:5,vr:11,te:".30"}],["Darrieus de 10 m",{ty:"d",n:3,D:10,H:20,v:6,vr:11,te:".22"}],["Savonius pequena",{ty:"s",n:2,D:2,H:6,v:5,vr:10,te:".22"}]];
+let h=`<div><label>Exemplo</label><select id="ex">${EX.map((e,i)=>`<option value="${i}">${e[0]}</option>`).join("")}</select></div>
+<div><label>Tipo de turbina</label><select id="ty"><option value="h">Horizontal (HAWT)</option><option value="d">Vertical Darrieus</option><option value="s">Vertical Savonius</option></select></div>
+<div><label>Tipo de terreno (rugosidade)</label><select id="te"><option value=".10">Mar aberto (α = 0,10)</option><option value=".14" selected>Planície aberta (α = 0,14)</option><option value=".22">Árvores esparsas (α = 0,22)</option><option value=".30">Subúrbio ou cidade (α = 0,30)</option></select></div>`;
+C.forEach(([i,l,a,b,s,d])=>h+=`<div><label>${l} <b id="o${i}"></b></label><input id="${i}" type="range" min="${a}" max="${b}" step="${s}" value="${d}"></div>`);
+h+=`<div><label><input type="checkbox" id="auto" checked> λ ótimo automático <b id="olam"></b></label><input id="lam" type="range" min="0.5" max="16" step="0.1" value="7.3"></div>`;
+$("ctl").innerHTML=h;
+let P={},S={},ang=0,last=0,sx,sW,sH,parts=[];
+function rd(){P={ty:$("ty").value,te:+$("te").value,auto:$("auto").checked,lam:+$("lam").value};C.forEach(c=>P[c[0]]=+$(c[0]).value)}
+const cpp=()=>{const n=P.n;return P.ty==="h"?{cm:.48-.025*Math.abs(n-3),lo:7.3*Math.pow(3/n,.7)}:P.ty==="d"?{cm:.4-.02*Math.abs(n-3),lo:5*Math.sqrt(3/n)}:{cm:.18-.01*Math.abs(n-2),lo:.9}};
+const cpf=(l,c)=>{const r=l/c.lo;return r<=0?0:c.cm*Math.pow(r*Math.exp(1-r),1.6)};
+function gam(z){const g=[676.5203681218851,-1259.1392167224028,771.32342877765313,-176.61502916214059,12.507343278686905,-.13857109526572012,9.9843695780195716e-6,1.5056327351493116e-7];z-=1;let x=.99999999999980993;g.forEach((v,i)=>x+=v/(z+i+1));const t=z+7.5;return Math.sqrt(2*Math.PI)*Math.pow(t,z+.5)*Math.exp(-t)*x}
+const fP=w=>w>=1e6?nf(w/1e6,2)+" MW":w>=1e3?nf(w/1e3,1)+" kW":nf(w,0)+" W";
+const cssv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function fit(c){const r=c.getBoundingClientRect(),d=devicePixelRatio||1;c.width=r.width*d;c.height=r.height*d;const x=c.getContext("2d");x.setTransform(d,0,0,d,0,0);return[x,r.width,r.height]}
+function setup(){
+ rd();const c=cpp(),R=P.D/2,A=P.ty==="h"?Math.PI*R*R:.85*P.D*P.D,eta=.92;
+ const p=101325*Math.pow(1-2.25577e-5*P.alt,5.25588),rho=p/(287.05*(P.T+273.15)),hub=Math.max(P.H,R+2),g=Math.pow(hub/10,P.te);
+ if(P.auto){P.lam=c.lo;$("lam").value=c.lo.toFixed(1)}$("lam").disabled=P.auto;
+ const Pn=.5*rho*A*Math.pow(P.vr,3)*c.cm*eta,pw=v=>v<3||v>25?0:Math.min(.5*rho*A*v*v*v*cpf(P.lam,c)*eta,Pn);
+ S={c,R,A,rho,hub,g,Pn,pw,eta,clamp:hub>P.H};
+}
+function chart(cv,o){const[x,W,H]=fit(cv),m={l:46,r:10,t:10,b:30},w=W-m.l-m.r,h=H-m.t-m.b,X=v=>m.l+w*v/o.xm,Y=v=>m.t+h-h*v/o.ym,mu=cssv("--mut"),bd=cssv("--bd"),ac=cssv("--ac"),b2=cssv("--ac2");
+ x.font="11px system-ui";x.lineWidth=1;
+ for(let i=0;i<=4;i++){const y=m.t+h-h*i/4;x.strokeStyle=bd;x.beginPath();x.moveTo(m.l,y);x.lineTo(W-m.r,y);x.stroke();x.fillStyle=mu;x.fillText(o.yt(o.ym*i/4),2,y+4)}
+ for(let i=0;i<=o.xn;i++){const v=o.xm*i/o.xn;x.fillStyle=mu;x.fillText(o.xt(v),X(v)-8,H-14)}
+ x.fillStyle=mu;x.fillText(o.xl,m.l+w/2-60,H-2);
+ if(o.bg){x.fillStyle=b2+"33";x.beginPath();x.moveTo(X(0),Y(0));o.bg.forEach(p=>x.lineTo(X(p[0]),Y(p[1])));x.lineTo(X(o.xm),Y(0));x.fill()}
+ if(o.hl){x.setLineDash([5,4]);x.strokeStyle=mu;x.beginPath();x.moveTo(m.l,Y(o.hl[0]));x.lineTo(W-m.r,Y(o.hl[0]));x.stroke();x.setLineDash([]);x.fillStyle=mu;x.fillText(o.hl[1],m.l+6,Y(o.hl[0])-4)}
+ x.beginPath();o.c.forEach((p,i)=>i?x.lineTo(X(p[0]),Y(p[1])):x.moveTo(X(p[0]),Y(p[1])));x.strokeStyle=ac;x.lineWidth=2.5;x.stroke();
+ x.strokeStyle=b2;x.fillStyle=b2;x.lineWidth=1.5;x.beginPath();x.moveTo(X(o.mk[0]),m.t);x.lineTo(X(o.mk[0]),m.t+h);x.stroke();x.beginPath();x.arc(X(o.mk[0]),Y(o.mk[1]),5,0,7);x.fill()}
+function update(){
+ setup();const{c,R,A,rho,hub,g,Pn,pw}=S,vh=P.v*g,p=pw(vh),pwind=.5*rho*A*vh*vh*vh;
+ S.vh=vh;S.p=p;S.om=vh>25?0:P.lam*Math.min(vh,P.vr)/R;
+ let avg=0;const cW=vh/gam(1+1/P.k),wb=[];
+ for(let v=.125;v<35;v+=.25){const f=vh>.1?P.k/cW*Math.pow(v/cW,P.k-1)*Math.exp(-Math.pow(v/cW,P.k)):0;avg+=f*pw(v)*.25}
+ const E=avg*8.76,cf=Pn>0?avg/Pn:0,rpm=S.om*60/(2*Math.PI);
+ C.forEach(([i,,,,s,,u])=>$("o"+i).textContent=i==="n"?P[i]:nf(P[i],s<1?1:0)+u);$("olam").textContent=nf(P.lam,1);
+ const M=(l,v,c)=>`<div class="m ${c||""}"><span>${l}</span><b>${v}</b></div>`;
+ $("mets").innerHTML=M("Potência agora",fP(p),"big")+M("Energia por ano",E>=1e3?nf(E/1e3,1)+" MWh":nf(E,0)+" kWh","big")+M("Fator de capacidade",nf(cf*100,1)+" %")+M("Equivale a",nf(E/2000,E/2000<10?1:0)+" casas")+M("Vento no cubo",nf(vh,1)+" m/s")+
+  M("Rotação",nf(rpm,1)+" rpm")+M("Cp efetivo",pwind>0&&p>0?nf(p/S.eta/pwind,2):"–")+M("Densidade do ar",nf(rho,3)+" kg/m³")+M("Potência no vento",fP(pwind))+M("Potência nominal",fP(Pn));
+ const ym=Pn*1.15||1,pc=[];for(let v=0;v<=30;v+=.25)pc.push([v,pw(v)]);
+ if(vh>.1){let mx=0;const ws=[];for(let v=0;v<=30;v+=.25){const f=P.k/cW*Math.pow(v/cW,P.k-1)*Math.exp(-Math.pow(v/cW,P.k));ws.push([v,f]);mx=Math.max(mx,f)}ws.forEach(q=>q[1]=q[1]/mx*ym*.45);wb.push(...ws)}
+ chart($("c1"),{xm:30,ym,xn:6,xt:v=>v,yt:fP,xl:"velocidade do vento no cubo (m/s)",c:pc,bg:wb.length?wb:null,mk:[Math.min(vh,30),p]});
+ const cc=[];for(let l=0;l<=16;l+=.1)cc.push([l,cpf(l,c)]);
+ chart($("c2"),{xm:16,ym:.6,xn:8,xt:v=>v,yt:v=>nf(v,2),xl:"λ = velocidade da ponta ÷ velocidade do vento",c:cc,hl:[.593,"Limite de Betz (0,593)"],mk:[P.lam,cpf(P.lam,c)]});
+ [sx,sW,sH]=fit($("sc"));
+}
+function drawScene(dt){
+ const x=sx,W=sW,H=sH;if(!x)return;const gy=H*.88,R=S.R,hub=S.hub,s=(gy-16)/(hub+R*1.08),cx=W*.55,hy=gy-hub*s,Rs=R*s,vt=P.ty!=="h";
+ const g=x.createLinearGradient(0,0,0,gy);g.addColorStop(0,"#3a7bd5");g.addColorStop(1,"#bfe3ff");x.fillStyle=g;x.fillRect(0,0,W,gy);x.fillStyle="#5d7a45";x.fillRect(0,gy,W,H-gy);
+ while(parts.length<70)parts.push({x:Math.random()*W,y:Math.random()*gy});
+ x.lineWidth=1.5;parts.forEach(q=>{const z=Math.max((gy-q.y)/s,2),vz=P.v*Math.pow(z/10,P.te);q.x+=vz*12*dt;if(q.x>W+60){q.x=-60;q.y=Math.random()*gy}
+  x.strokeStyle="rgba(255,255,255,.4)";x.beginPath();x.moveTo(q.x,q.y);x.lineTo(q.x-Math.min(60,4+vz*2.5),q.y);x.stroke()});
+ const sw=Math.max(3,.05*P.D*s),a=Math.min(S.om,9)*0,th=ang;
+ x.strokeStyle="rgba(255,255,255,.4)";x.setLineDash([5,5]);x.lineWidth=1;x.beginPath();
+ if(vt)x.rect(cx-Rs,hy-Rs,2*Rs,2*Rs);else x.arc(cx,hy,Rs,0,7);x.stroke();x.setLineDash([]);
+ x.fillStyle="#e6edf1";x.strokeStyle="#8da0aa";
+ if(!vt){x.beginPath();x.moveTo(cx-sw/2,gy);x.lineTo(cx+sw/2,gy);x.lineTo(cx+sw*.3,hy);x.lineTo(cx-sw*.3,hy);x.fill();
+  const r0=Math.max(3,.04*Rs),w0=Math.max(1.5,.04*Rs),w1=Math.max(.6,.008*Rs);
+  for(let i=0;i<P.n;i++){x.save();x.translate(cx,hy);x.rotate(th+i*2*Math.PI/P.n);x.beginPath();x.moveTo(r0,-w0);x.lineTo(Rs,-w1);x.lineTo(Rs,w1);x.lineTo(r0,w0);x.closePath();x.fill();x.stroke();x.restore()}
+  x.beginPath();x.arc(cx,hy,r0*1.1,0,7);x.fill();x.stroke()}
+ else{x.strokeStyle="#cfd8dc";x.lineWidth=Math.max(2,.02*Rs);x.beginPath();x.moveTo(cx,gy);x.lineTo(cx,hy-Rs);x.stroke();
+  for(let i=0;i<P.n;i++){const t=th+i*2*Math.PI/P.n;x.strokeStyle=`rgba(240,245,247,${.45+.5*Math.max(0,Math.sin(t))})`;x.lineWidth=P.ty==="d"?Math.max(2,.035*Rs):Math.max(3,.22*Rs);
+   x.beginPath();for(let k=0;k<=20;k++){const z=-1+k/10,pr=P.ty==="d"?Math.sqrt(Math.max(0,1-z*z)):1,px=cx+Rs*Math.cos(t)*pr,py=hy-z*Rs;k?x.lineTo(px,py):x.moveTo(px,py)}x.stroke()}}
+ const pxp=Math.min(W-30,cx+Rs+45),ph=1.8*s;x.strokeStyle=x.fillStyle="#1b2a33";x.lineWidth=Math.max(1,.12*s);x.beginPath();x.moveTo(pxp,gy);x.lineTo(pxp,gy-ph*.8);x.stroke();x.beginPath();x.arc(pxp,gy-ph*.9,ph*.1,0,7);x.fill();
+ x.font="11px system-ui";x.fillStyle="#fff";x.fillText("pessoa de 1,8 m",pxp-34,gy+14);
+ x.fillStyle="#10324d";x.fillText(`10 m: ${nf(P.v,1)} m/s`,8,gy-10*s-3);x.fillRect(0,gy-10*s,6,1);
+ if(Math.abs(hub-10)*s>16){x.fillText(`cubo (${nf(hub,0)} m): ${nf(S.vh,1)} m/s`,8,hy-3);x.fillRect(0,hy,6,1)}
+ const st=S.vh>25?"Parada de segurança (vento acima de 25 m/s)":S.vh<3?"Abaixo da velocidade de partida (3 m/s)":S.p>=S.Pn*.999?"Potência nominal (limitada pelo controle de passo)":"Gerando abaixo da potência nominal";
+ x.font="bold 12px system-ui";const tw=x.measureText(st).width;x.fillStyle="rgba(0,0,0,.55)";x.fillRect(8,8,tw+16,22);x.fillStyle="#fff";x.fillText(st,16,24);
+ if(S.clamp){x.font="11px system-ui";x.fillText("Torre elevada automaticamente para a pá não tocar o solo",8,46)}
+}
+function frame(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;ang+=Math.min(S.om||0,9)*dt;drawScene(dt);requestAnimationFrame(frame)}
+$("ex").onchange=e=>{const v=EX[+e.target.value][1];Object.keys(v).forEach(k=>$(k).value=v[k]);$("auto").checked=true;update()};
+document.querySelectorAll("#ctl input,#ctl select").forEach(e=>{if(e.id!=="ex")e.addEventListener("input",update)});
+addEventListener("resize",update);update();requestAnimationFrame(frame);
+</script></body></html>

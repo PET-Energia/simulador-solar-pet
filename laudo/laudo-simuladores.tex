@@ -1,0 +1,585 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{mathptmx}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{setspace}
+\usepackage{url}
+\usepackage[a4paper,top=3cm,left=3cm,bottom=2cm,right=2cm]{geometry}
+\onehalfspacing
+\numberwithin{equation}{section}
+\DeclareMathOperator{\sen}{sen}
+\newcommand{\un}[1]{\,\mathrm{#1}}
+\setlength{\parindent}{1.25cm}
+\setlength{\parskip}{0pt}
+
+\title{\textbf{LAUDO T\'ECNICO}\\[4pt]\large Metodologia e c\'alculos dos simuladores de gera\c{c}\~ao de energia:\\ solar fotovoltaico, e\'olico e hidrel\'etrico}
+\author{PET-Energia}
+\date{Dezembro de 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+\newpage
+\tableofcontents
+\newpage
+
+%=====================================================================
+\section{Introdu\c{c}\~ao e escopo}
+Este laudo documenta as metodologias, as hip\'oteses e as equa\c{c}\~oes implementadas em tr\^es simuladores interativos de gera\c{c}\~ao de energia, desenvolvidos como ferramentas did\'aticas e executados no navegador, em arquivos HTML independentes: o simulador de painel solar fotovoltaico, o de turbina e\'olica e o de usina hidrel\'etrica.
+
+Os tr\^es seguem a mesma l\'ogica: a partir de par\^ametros de entrada ajust\'aveis, calcula-se a pot\^encia instant\^anea e, por integra\c{c}\~ao num\'erica, a energia gerada em um per\'iodo (um dia, no solar, ou um ano, no e\'olico e no hidrel\'etrico). Todos os c\'alculos usam o Sistema Internacional de Unidades, salvo onde indicado.
+
+\textbf{Natureza dos modelos.} Os modelos s\~ao simplificados e adequados a estudo, ensino e apresenta\c{c}\~ao. Eles reproduzem corretamente a ordem de grandeza e as tend\^encias dos fen\^omenos, mas n\~ao substituem ferramentas de projeto, dados de fabricantes, s\'eries medidas de irradia\c{c}\~ao, vento e vaz\~ao, nem estudos de viabilidade. As limita\c{c}\~oes de cada modelo est\~ao listadas ao final de sua se\c{c}\~ao.
+
+\textbf{Verifica\c{c}\~ao interna.} Os exemplos num\'ericos das se\c{c}\~oes 3.8, 4.8 e 5.7 foram calculados a m\~ao a partir das equa\c{c}\~oes do texto e conferidos com um script independente que replica o mesmo modelo. Os resultados coincidem com os exibidos pelos simuladores nas condi\c{c}\~oes padr\~ao. Isso confirma a consist\^encia da implementa\c{c}\~ao, mas n\~ao constitui valida\c{c}\~ao contra dados medidos.
+
+%=====================================================================
+\section{Conven\c{c}\~oes gerais}
+\begin{itemize}
+\item Valores num\'ericos s\~ao apresentados com v\'irgula decimal. Nos exemplos de c\'alculo, cada resultado \'e mostrado em tr\^es etapas: a equa\c{c}\~ao original, a equa\c{c}\~ao com os valores substitu\'idos e o resultado.
+\item $g = 9{,}81\un{m/s^2}$ e $\rho_\text{\'agua} = 1000\un{kg/m^3}$.
+\item \^Angulos em graus nas entradas e nos resultados; internamente, as fun\c{c}\~oes trigonom\'etricas usam radianos.
+\item Nos simuladores, as curvas e os marcadores s\~ao recalculados a cada altera\c{c}\~ao de par\^ametro.
+\end{itemize}
+
+%=====================================================================
+\section{Simulador solar fotovoltaico}
+
+\subsection{Par\^ametros de entrada}
+\begin{table}[h]
+\centering\small
+\begin{tabular}{llcc}
+\toprule
+Par\^ametro & S\'imbolo & Faixa & Padr\~ao\\
+\midrule
+Hora solar & $h$ & 0 a 24 h & 12\\
+Dia do ano & $n$ & 1 a 365 & 337 (3 dez.)\\
+Latitude & $\varphi$ & $-66^\circ$ a $66^\circ$ & $-22{,}4^\circ$\\
+Inclina\c{c}\~ao do painel & $\beta$ & $0^\circ$ a $90^\circ$ & $22^\circ$\\
+Azimute do painel & $\gamma$ & $0^\circ$ a $360^\circ$ & $0^\circ$ (Norte)\\
+Temperatura m\'edia do ar & $T_m$ & $-10$ a $45\,^\circ$C & 24\\
+Nebulosidade & $c$ & 0 a 100 \% & 0\\
+Sombreamento (luz direta) & $s$ & 0 a 100 \% & 0\\
+Fator de clareza local & $k$ & 0,75 a 1,05 & 0,95\\
+\bottomrule
+\end{tabular}
+\caption{Entradas do simulador solar. O azimute \'e medido a partir do Norte, no sentido hor\'ario (90$^\circ$ = Leste; 180$^\circ$ = Sul).}
+\end{table}
+
+A escolha de uma cidade define a latitude e o fator de clareza $k$, que representa de forma simples o efeito do clima local sobre a irradi\^ancia: Itaj\'ub\'a ($\varphi=-22{,}4^\circ$; $k=0{,}95$), Fortaleza ($-3{,}7^\circ$; 1,00), Porto Alegre ($-30{,}0^\circ$; 0,90), Quito ($-0{,}2^\circ$; 0,95), Deserto do Atacama ($-23{,}9^\circ$; 1,05), Berlim ($52{,}5^\circ$; 0,80) e Oslo ($59{,}9^\circ$; 0,75). Ao ajustar a latitude manualmente, usa-se $k=0{,}90$. O bot\~ao ``Ajustar para o \'otimo'' define $\beta=\min(90^\circ,\,0{,}9\,|\varphi|+3^\circ)$ e $\gamma=0^\circ$ no hemisf\'erio Sul ou $180^\circ$ no Norte.
+
+\subsection{Posi\c{c}\~ao do Sol}
+A declina\c{c}\~ao solar \'e dada pela express\~ao de Cooper:
+\begin{equation}
+\delta = 23{,}45^\circ\,\sen\!\left[\frac{360}{365}\,(284+n)\right]
+\end{equation}
+O \^angulo hor\'ario, com hora solar $h$ (meio-dia solar em $h=12$), \'e
+\begin{equation}
+\omega = 15^\circ\,(h-12)
+\end{equation}
+A eleva\c{c}\~ao solar $\alpha$ resulta de
+\begin{equation}
+\sen\alpha = \sen\varphi\,\sen\delta + \cos\varphi\,\cos\delta\,\cos\omega
+\end{equation}
+Para o c\'alculo da incid\^encia, o Sol \'e representado por um vetor unit\'ario nas componentes Leste ($E$), Norte ($N$) e vertical ($U$):
+\begin{align}
+E &= -\cos\delta\,\sen\omega\\
+N &= \cos\varphi\,\sen\delta - \sen\varphi\,\cos\delta\,\cos\omega\\
+U &= \sen\alpha
+\end{align}
+O azimute solar \'e $\gamma_s = \operatorname{atan2}(E,N)$, levado ao intervalo de $0^\circ$ a $360^\circ$. Quando $U\le 0{,}01$, considera-se noite e a gera\c{c}\~ao \'e nula.
+
+\subsection{Geometria do painel}
+A normal ao painel, com inclina\c{c}\~ao $\beta$ e azimute $\gamma$, tem componentes $(\sen\beta\,\sen\gamma,\ \sen\beta\,\cos\gamma,\ \cos\beta)$. O cosseno do \^angulo de incid\^encia $\theta$ \'e o produto escalar entre o vetor solar e essa normal:
+\begin{equation}
+\cos\theta = E\,\sen\beta\,\sen\gamma + N\,\sen\beta\,\cos\gamma + U\,\cos\beta
+\end{equation}
+Valores negativos de $\cos\theta$ (Sol atr\'as do painel) s\~ao tratados como zero para a componente direta.
+
+\subsection{Irradi\^ancia}
+A massa de ar \'e $AM = 1/\sen\alpha$. A irradi\^ancia direta normal em c\'eu limpo segue o modelo de Meinel:
+\begin{equation}
+G_{bn,\text{limpo}} = 1353\cdot 0{,}7^{\,AM^{0{,}678}}\cdot k \quad [\mathrm{W/m^2}]
+\end{equation}
+A nebulosidade $c\in[0,1]$ reduz a componente direta e aumenta a difusa:
+\begin{align}
+G_{bn} &= G_{bn,\text{limpo}}\,(1-0{,}9\,c)\\
+G_d &= G_{bn,\text{limpo}}\,(0{,}1+0{,}2\,c)\\
+G_h &= G_{bn}\,\sen\alpha + G_d
+\end{align}
+em que $G_d$ \'e a irradi\^ancia difusa horizontal e $G_h$ a global horizontal. A irradi\^ancia no plano do painel (\textit{plane of array}, POA) soma a parcela direta, a difusa (c\'eu is\'otropo) e a refletida pelo solo, com albedo $0{,}2$:
+\begin{equation}
+G_{poa} = G_{bn}\,\max(\cos\theta,0)\,(1-s) + G_d\,\frac{1+\cos\beta}{2}\,(1-0{,}3\,s) + 0{,}2\,G_h\,\frac{1-\cos\beta}{2}
+\end{equation}
+O sombreamento $s\in[0,1]$ remove integralmente a fra\c{c}\~ao $s$ da luz direta e, de forma atenuada (30\,\%), a luz difusa.
+
+\subsection{Temperatura e pot\^encia}
+A temperatura do ar varia ao longo do dia como uma senoide com m\'axima \`as 15 h:
+\begin{equation}
+T_a(h) = T_m + 5\,\cos\!\left[\frac{2\pi\,(h-15)}{24}\right]
+\end{equation}
+A temperatura da c\'elula \'e estimada pelo modelo NOCT (45\,$^\circ$C, medido a $800\un{W/m^2}$ e $20\,^\circ$C):
+\begin{equation}
+T_c = T_a + \frac{\mathrm{NOCT}-20}{800}\,G_{poa}
+\end{equation}
+A pot\^encia do m\'odulo, de $P_{stc}=400\un{W}$ nas condi\c{c}\~oes padr\~ao de teste ($1000\un{W/m^2}$; $25\,^\circ$C), \'e
+\begin{equation}
+P = P_{stc}\,\frac{G_{poa}}{1000}\,\bigl[1+\gamma_T\,(T_c-25)\bigr]\,\eta_{sis}
+\end{equation}
+com coeficiente de temperatura $\gamma_T=-0{,}0035\,/^\circ$C (ou $-0{,}35\,\%/^\circ$C) e fator de perdas do sistema $\eta_{sis}=0{,}90$ (cabos, sujeira, descasamento e inversor, de forma agregada).
+
+\subsection{Energia di\'aria}
+A energia do dia \'e a integral num\'erica da pot\^encia, com passo de $0{,}1\un{h}$ ao longo de 24 h:
+\begin{equation}
+E_{dia} = \sum_{i} P(h_i)\,\Delta h \qquad (\Delta h = 0{,}1\un{h})
+\end{equation}
+
+\subsection{Resultados exibidos}
+O simulador mostra a pot\^encia instant\^anea, a energia do dia, a irradi\^ancia no plano, a temperatura da c\'elula, a perda por temperatura ($0{,}35\,\%\times(T_c-25)$), a eleva\c{c}\~ao e o azimute do Sol, o \^angulo de incid\^encia e a pot\^encia de pico do dia.
+
+\subsection{Exemplo de c\'alculo}
+Condi\c{c}\~oes padr\~ao: Itaj\'ub\'a ($\varphi=-22{,}4^\circ$, $k=0{,}95$), 3 de dezembro ($n=337$), meio-dia solar, $\beta=22^\circ$, $\gamma=0^\circ$, $T_m=24\,^\circ$C, c\'eu limpo, sem sombreamento.
+
+\textbf{Declina\c{c}\~ao e eleva\c{c}\~ao:}
+\begin{align*}
+\delta &= 23{,}45^\circ\,\sen\!\left[\tfrac{360}{365}\,(284+n)\right]\\
+\delta &= 23{,}45^\circ\,\sen\!\left[\tfrac{360}{365}\,(284+337)\right]\\
+\delta &= -22{,}36^\circ
+\end{align*}
+\begin{align*}
+\sen\alpha &= \sen\varphi\,\sen\delta + \cos\varphi\,\cos\delta\,\cos\omega\\
+\sen\alpha &= \sen(-22{,}4^\circ)\,\sen(-22{,}36^\circ) + \cos(-22{,}4^\circ)\,\cos(-22{,}36^\circ)\cdot 1\\
+\sen\alpha &= 0{,}145 + 0{,}855 \approx 1{,}000 \quad\Rightarrow\quad \alpha \approx 90^\circ
+\end{align*}
+O Sol est\'a praticamente no z\^enite, e a massa de ar \'e $AM\approx 1{,}00$.
+
+\textbf{Irradi\^ancia direta, difusa e global horizontal:}
+\begin{align*}
+G_{bn} &= 1353\cdot 0{,}7^{\,AM^{0{,}678}}\cdot k\\
+G_{bn} &= 1353\cdot 0{,}7^{\,1{,}00^{0{,}678}}\cdot 0{,}95\\
+G_{bn} &= 899{,}7\un{W/m^2}
+\end{align*}
+\begin{align*}
+G_d &= 0{,}1\,G_{bn} = 0{,}1\cdot 899{,}7 = 90{,}0\un{W/m^2}\\
+G_h &= G_{bn}\,\sen\alpha + G_d = 899{,}7\cdot 1{,}000 + 90{,}0 = 989{,}7\un{W/m^2}
+\end{align*}
+
+\textbf{\^Angulo de incid\^encia} (com $E=0$, $N\approx 0{,}0006$, $U\approx 1{,}000$):
+\begin{align*}
+\cos\theta &= E\,\sen\beta\,\sen\gamma + N\,\sen\beta\,\cos\gamma + U\,\cos\beta\\
+\cos\theta &= 0 + 0{,}0006\cdot 0{,}3746\cdot 1 + 1{,}000\cdot 0{,}9272\\
+\cos\theta &= 0{,}9274 \quad\Rightarrow\quad \theta = 22{,}0^\circ
+\end{align*}
+
+\textbf{Irradi\^ancia no plano:}
+\begin{align*}
+G_{poa} &= G_{bn}\cos\theta + G_d\,\tfrac{1+\cos\beta}{2} + 0{,}2\,G_h\,\tfrac{1-\cos\beta}{2}\\
+G_{poa} &= 899{,}7\cdot 0{,}9274 + 90{,}0\cdot\tfrac{1+0{,}9272}{2} + 0{,}2\cdot 989{,}7\cdot\tfrac{1-0{,}9272}{2}\\
+G_{poa} &= 834{,}4 + 86{,}7 + 7{,}2 = 928{,}3\un{W/m^2}
+\end{align*}
+
+\textbf{Temperaturas:}
+\begin{align*}
+T_a &= T_m + 5\,\cos\!\left[\tfrac{2\pi\,(h-15)}{24}\right]\\
+T_a &= 24 + 5\,\cos\!\left[\tfrac{2\pi\,(12-15)}{24}\right] = 24 + 5\cdot 0{,}7071\\
+T_a &= 27{,}5\,^\circ\mathrm{C}
+\end{align*}
+\begin{align*}
+T_c &= T_a + \tfrac{\mathrm{NOCT}-20}{800}\,G_{poa}\\
+T_c &= 27{,}5 + \tfrac{45-20}{800}\cdot 928{,}3\\
+T_c &= 56{,}5\,^\circ\mathrm{C}
+\end{align*}
+
+\textbf{Pot\^encia:}
+\begin{align*}
+P &= P_{stc}\,\tfrac{G_{poa}}{1000}\,[1+\gamma_T\,(T_c-25)]\,\eta_{sis}\\
+P &= 400\cdot\tfrac{928{,}3}{1000}\cdot[1-0{,}0035\,(56{,}5-25)]\cdot 0{,}90\\
+P &= 297\un{W}
+\end{align*}
+A integra\c{c}\~ao ao longo do dia resulta em $E_{dia}\approx 2{,}29\un{kWh}$, valor coincidente com o exibido pelo simulador.
+
+\subsection{Limita\c{c}\~oes}
+\begin{itemize}
+\item O tempo \'e a hora solar: n\~ao h\'a equa\c{c}\~ao do tempo, fuso hor\'ario nem hor\'ario de ver\~ao, e o meio-dia solar \'e sempre \`as 12 h.
+\item O modelo de Meinel \'e gen\'erico; o fator $k$ \'e uma simplifica\c{c}\~ao do clima local e n\~ao substitui s\'eries de irradia\c{c}\~ao medidas.
+\item A nebulosidade \'e uma rela\c{c}\~ao emp\'irica simples, e o c\'eu difuso \'e tratado como is\'otropo.
+\item O sombreamento reduz a luz direta de forma linear. Em um m\'odulo real, os diodos de bypass tornam a perda n\~ao linear.
+\item A temperatura do ar \'e uma senoide e o modelo NOCT \'e linear, sem efeito do vento.
+\item N\~ao s\~ao considerados degrada\c{c}\~ao do m\'odulo, curva de efici\^encia do inversor nem limita\c{c}\~ao de pot\^encia.
+\end{itemize}
+
+%=====================================================================
+\section{Simulador de turbina e\'olica}
+
+\subsection{Par\^ametros de entrada}
+\begin{table}[h]
+\centering\small
+\begin{tabular}{llcc}
+\toprule
+Par\^ametro & S\'imbolo & Faixa & Padr\~ao\\
+\midrule
+Tipo de turbina & --- & HAWT, Darrieus, Savonius & HAWT\\
+N\'umero de p\'as & $n$ & 1 a 6 & 3\\
+Di\^ametro do rotor & $D$ & 2 a 170 m & 90\\
+Altura da torre (cubo) & $H$ & 5 a 150 m & 100\\
+Vento a 10 m de altura & $v_{10}$ & 0 a 30 m/s & 6\\
+Velocidade nominal & $v_r$ & 8 a 16 m/s & 12\\
+Temperatura do ar & $T$ & $-10$ a $45\,^\circ$C & 20\\
+Altitude do local & $z$ & 0 a 4000 m & 0\\
+Forma de Weibull & $k_W$ & 1,5 a 3,0 & 2,0\\
+Rugosidade do terreno & $\alpha$ & 0,10 a 0,30 & 0,14\\
+Raz\~ao de velocidade na ponta & $\lambda$ & 0,5 a 16 (ou autom\'atico) & \'otimo\\
+\bottomrule
+\end{tabular}
+\caption{Entradas do simulador e\'olico. HAWT: turbina de eixo horizontal.}
+\end{table}
+Os valores de $\alpha$ associados aos terrenos s\~ao: mar aberto, 0,10; plan\'icie aberta, 0,14; \'arvores esparsas, 0,22; sub\'urbio ou cidade, 0,30.
+
+\subsection{Perfil vertical do vento}
+A velocidade medida a 10 m \'e extrapolada para a altura do cubo $h_c$ pela lei de pot\^encia:
+\begin{equation}
+v_c = v_{10}\left(\frac{h_c}{10}\right)^{\alpha}
+\end{equation}
+A altura do cubo \'e $h_c=\max(H,\,R+2)$, com $R=D/2$, para que as p\'as n\~ao toquem o solo. As linhas de vento da anima\c{c}\~ao usam a mesma lei, e por isso aceleram com a altura.
+
+\subsection{Densidade do ar}
+A press\~ao decresce com a altitude segundo a atmosfera padr\~ao e a densidade \'e obtida pela lei dos gases ideais:
+\begin{align}
+p &= 101325\,(1-2{,}25577\times 10^{-5}\,z)^{5{,}25588} \quad [\mathrm{Pa}]\\
+\rho &= \frac{p}{R_{ar}\,(T+273{,}15)}, \qquad R_{ar}=287{,}05\un{J/(kg\,K)}
+\end{align}
+
+\subsection{\'Area varrida e pot\^encia dispon\'ivel}
+Para o rotor horizontal, $A=\pi R^2$. Para os rotores verticais (Darrieus e Savonius), adota-se altura do rotor igual ao di\^ametro e fator de preenchimento de 0,85, ou seja, $A=0{,}85\,D^2$. A pot\^encia cin\'etica dispon\'ivel no vento \'e
+\begin{equation}
+P_{vento} = \tfrac{1}{2}\,\rho\,A\,v_c^{\,3}
+\end{equation}
+e a pot\^encia aerodin\^amica extra\'ida \'e $P_{vento}\,C_p$, com $C_p\le 16/27\approx 0{,}593$ (limite de Betz).
+
+\subsection{Coeficiente de pot\^encia}
+O $C_p$ \'e uma fun\c{c}\~ao param\'etrica da raz\~ao de velocidade na ponta $\lambda=\omega R/v$, com m\'aximo $C_{p,m}$ em $\lambda_o$:
+\begin{equation}
+C_p(\lambda) = C_{p,m}\left[\frac{\lambda}{\lambda_o}\,\exp\!\left(1-\frac{\lambda}{\lambda_o}\right)\right]^{1{,}6}
+\end{equation}
+Os par\^ametros dependem do tipo de turbina e do n\'umero de p\'as $n$ (Tabela~\ref{tab:cp}). Em modo autom\'atico, a turbina opera em $\lambda=\lambda_o$ (velocidade vari\'avel); em modo manual, o usu\'ario fixa $\lambda$.
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lcc}
+\toprule
+Tipo & $C_{p,m}$ & $\lambda_o$\\
+\midrule
+Horizontal (HAWT) & $0{,}48-0{,}025\,|n-3|$ & $7{,}3\,(3/n)^{0{,}7}$\\
+Darrieus (vertical) & $0{,}40-0{,}02\,|n-3|$ & $5\,\sqrt{3/n}$\\
+Savonius (vertical) & $0{,}18-0{,}01\,|n-2|$ & $0{,}9$\\
+\bottomrule
+\end{tabular}
+\caption{Par\^ametros do coeficiente de pot\^encia. Os valores s\~ao representativos e foram ajustados para reproduzir ordens de grandeza da literatura, n\~ao dados de fabricantes.}
+\label{tab:cp}
+\end{table}
+
+\subsection{Curva de pot\^encia e controle}
+A pot\^encia el\'etrica considera a efici\^encia da caixa de engrenagens e do gerador $\eta=0{,}92$. A pot\^encia nominal \'e a obtida na velocidade nominal $v_r$ com $C_{p,m}$:
+\begin{equation}
+P_n = \tfrac{1}{2}\,\rho\,A\,v_r^{\,3}\,C_{p,m}\,\eta
+\end{equation}
+A curva de pot\^encia \'e
+\begin{equation}
+P(v)=
+\begin{cases}
+0, & v<3\un{m/s}\ \text{ ou }\ v>25\un{m/s}\\[2pt]
+\min\!\left[\tfrac{1}{2}\,\rho\,A\,v^3\,C_p(\lambda)\,\eta,\ P_n\right], & 3\le v\le 25\un{m/s}
+\end{cases}
+\end{equation}
+Acima de $v_r$, a pot\^encia \'e limitada em $P_n$, o que representa o controle de passo das p\'as. Acima de 25 m/s, a turbina para por seguran\c{c}a. A velocidade angular \'e $\omega=\lambda\,\min(v_c,v_r)/R$, com rota\c{c}\~ao em rpm dada por $60\,\omega/2\pi$. O Cp efetivo exibido \'e $P/(\eta\,P_{vento})$.
+
+\subsection{Energia anual}
+O vento \'e descrito por uma distribui\c{c}\~ao de Weibull, tomando a velocidade no cubo ajustada $v_c$ como m\'edia anual:
+\begin{align}
+f(v) &= \frac{k_W}{c}\left(\frac{v}{c}\right)^{k_W-1}\exp\!\left[-\left(\frac{v}{c}\right)^{k_W}\right]\\
+c &= \frac{v_c}{\Gamma\!\left(1+1/k_W\right)}
+\end{align}
+A pot\^encia m\'edia e a energia anual s\~ao obtidas por integra\c{c}\~ao num\'erica (passo de $0{,}25\un{m/s}$ at\'e 35 m/s):
+\begin{equation}
+\bar{P}=\int_0^\infty f(v)\,P(v)\,dv \;\approx\; \sum_i f(v_i)\,P(v_i)\,\Delta v,
+\qquad E_{ano}=8760\,\bar{P},
+\qquad FC=\frac{\bar{P}}{P_n}
+\end{equation}
+O n\'umero de resid\^encias equivalentes usa a refer\^encia de $2\un{MWh/ano}$ por resid\^encia.
+
+\subsection{Exemplo de c\'alculo}
+Condi\c{c}\~oes padr\~ao: HAWT de 3 p\'as, $D=90\un{m}$, $H=100\un{m}$, $v_{10}=6\un{m/s}$, $v_r=12\un{m/s}$, $T=20\,^\circ$C, $z=0$, $\alpha=0{,}14$, $k_W=2{,}0$, modo autom\'atico.
+
+\textbf{Densidade do ar e \'area varrida:}
+\begin{align*}
+\rho &= \tfrac{p}{R_{ar}\,(T+273{,}15)} = \tfrac{101325}{287{,}05\cdot 293{,}15}\\
+\rho &= 1{,}204\un{kg/m^3}
+\end{align*}
+\begin{align*}
+A &= \pi R^2 = \pi\cdot 45^2\\
+A &= 6361{,}7\un{m^2}
+\end{align*}
+
+\textbf{Vento no cubo e par\^ametros do $C_p$:}
+\begin{align*}
+v_c &= v_{10}\left(\tfrac{h_c}{10}\right)^{\alpha} = 6\left(\tfrac{100}{10}\right)^{0{,}14}\\
+v_c &= 8{,}28\un{m/s}
+\end{align*}
+\begin{align*}
+C_{p,m} &= 0{,}48-0{,}025\,|n-3| = 0{,}48-0{,}025\cdot 0 = 0{,}48\\
+\lambda_o &= 7{,}3\,(3/n)^{0{,}7} = 7{,}3\cdot(3/3)^{0{,}7} = 7{,}3
+\end{align*}
+
+\textbf{Pot\^encia no vento e pot\^encia el\'etrica:}
+\begin{align*}
+P_{vento} &= \tfrac{1}{2}\,\rho\,A\,v_c^{\,3} = \tfrac{1}{2}\cdot 1{,}204\cdot 6361{,}7\cdot 8{,}28^3\\
+P_{vento} &= 2{,}176\un{MW}
+\end{align*}
+\begin{align*}
+P &= P_{vento}\,C_p\,\eta = 2{,}176\cdot 0{,}48\cdot 0{,}92\\
+P &= 0{,}961\un{MW} = 961\un{kW}
+\end{align*}
+\textbf{Pot\^encia nominal e rota\c{c}\~ao:}
+\begin{align*}
+P_n &= \tfrac{1}{2}\,\rho\,A\,v_r^{\,3}\,C_{p,m}\,\eta = \tfrac{1}{2}\cdot 1{,}204\cdot 6361{,}7\cdot 12^3\cdot 0{,}48\cdot 0{,}92\\
+P_n &= 2{,}92\un{MW}
+\end{align*}
+\begin{align*}
+\omega &= \lambda\,\min(v_c,v_r)/R = 7{,}3\cdot 8{,}28/45\\
+\omega &= 1{,}34\un{rad/s} \;\Rightarrow\; 12{,}8\un{rpm}
+\end{align*}
+
+\textbf{Energia anual:}
+\begin{align*}
+c &= \tfrac{v_c}{\Gamma(1+1/k_W)} = \tfrac{8{,}28}{\Gamma(1{,}5)} = \tfrac{8{,}28}{0{,}8862}\\
+c &= 9{,}35\un{m/s}
+\end{align*}
+A integra\c{c}\~ao num\'erica fornece $\bar{P}\approx 1{,}19\un{MW}$, logo
+\begin{align*}
+E_{ano} &= 8760\,\bar{P} = 8760\cdot 1{,}19\\
+E_{ano} &\approx 10\,450\un{MWh}
+\end{align*}
+\begin{align*}
+FC &= \bar{P}/P_n = 1{,}19/2{,}92\\
+FC &\approx 0{,}41 = 41\,\%
+\end{align*}
+
+\subsection{Limita\c{c}\~oes}
+\begin{itemize}
+\item O $C_p(\lambda)$ \'e uma curva param\'etrica; n\~ao h\'a dados aerodin\^amicos de perfis, efeitos de Reynolds nem de estol.
+\item O perfil de vento \'e uma lei de pot\^encia est\'atica, sem estabilidade atmosf\'erica, e a distribui\c{c}\~ao de Weibull assume o vento ajustado como m\'edia anual, sem dire\c{c}\~ao nem sazonalidade.
+\item Perdas por esteira entre turbinas, indisponibilidade, el\'etricas e de acoplamento \`a rede n\~ao s\~ao consideradas, al\'em do $\eta$ fixo de 92\,\%.
+\item A rota\c{c}\~ao exibida \'e a calculada, mas a anima\c{c}\~ao da cena limita a velocidade visual para n\~ao gerar efeito estrobosc\'opico.
+\end{itemize}
+
+%=====================================================================
+\section{Simulador de usina hidrel\'etrica}
+
+\subsection{Par\^ametros de entrada}
+\begin{table}[h]
+\centering\small
+\begin{tabular}{llcc}
+\toprule
+Par\^ametro & S\'imbolo & Faixa & Padr\~ao\\
+\midrule
+Tipo de turbina & --- & Pelton, Francis, Kaplan & Francis\\
+Queda bruta & $H_b$ & 2 a 1000 m & 60\\
+Vaz\~ao afluente agora & $Q_a$ & 0,05 a 800 m$^3$/s & 8\\
+Vaz\~ao de projeto & $Q_d$ & 0,05 a 800 m$^3$/s & 8\\
+Vaz\~ao m\'edia de longo prazo & $Q_m$ & 0,05 a 800 m$^3$/s & 8\\
+Variabilidade das vaz\~oes & $\sigma$ & 0,2 a 1,2 & 0,6\\
+Vaz\~ao ecol\'ogica & $Q_e$ & 0 a 40\,\% de $Q_m$ & 10\,\%\\
+Di\^ametro do conduto & $D_c$ & 0,1 a 12 m & 1,8\\
+Comprimento do conduto & $L$ & 10 a 3000 m & 400\\
+P\'olos do gerador & $p$ & 4 a 80 & 24\\
+Material do conduto & $\varepsilon$ & a\c{c}o, concreto, PEAD/PVC & a\c{c}o\\
+\bottomrule
+\end{tabular}
+\caption{Entradas do simulador hidrel\'etrico. Os controles de queda e vaz\~ao usam escala logar\'itmica.}
+\end{table}
+
+\subsection{Pot\^encia hidr\'aulica}
+A pot\^encia el\'etrica \'e o produto da pot\^encia hidr\'aulica pelos rendimentos da turbina e do gerador (com transformador, $\eta_g=0{,}97$):
+\begin{equation}
+P = \eta_t\,\eta_g\,\rho\,g\,Q_t\,H_l
+\end{equation}
+em que $Q_t$ \'e a vaz\~ao turbinada e $H_l = H_b - h_f$ a queda l\'iquida. A vaz\~ao dispon\'ivel para a turbina \'e $Q_a-Q_e$, e a turbinada \'e $Q_t=\min(Q_a-Q_e,\ Q_d)$; o excedente \'e vertido. Abaixo do m\'inimo t\'ecnico $Q_t<q_{min}\,Q_d$, a turbina permanece desligada.
+
+\subsection{Perdas no conduto for\c{c}ado}
+A perda de carga distribu\'ida segue a equa\c{c}\~ao de Darcy-Weisbach, com 10\,\% adicionais para as perdas localizadas (grades, curvas, v\'alvulas):
+\begin{equation}
+h_f = 1{,}1\,f\,\frac{L}{D_c}\,\frac{v^2}{2g},\qquad v=\frac{Q_t}{\pi D_c^2/4}
+\end{equation}
+O fator de atrito $f$ vem da aproxima\c{c}\~ao expl\'icita de Swamee-Jain, com $Re=v\,D_c/\nu$ e $\nu=10^{-6}\un{m^2/s}$ (limitando $Re\ge 4000$):
+\begin{equation}
+f = \frac{0{,}25}{\left[\log_{10}\!\left(\dfrac{\varepsilon}{3{,}7\,D_c}+\dfrac{5{,}74}{Re^{0{,}9}}\right)\right]^2}
+\end{equation}
+As rugosidades absolutas adotadas s\~ao: a\c{c}o, $0{,}045\un{mm}$; concreto, $0{,}3\un{mm}$; PEAD ou PVC, $0{,}0015\un{mm}$. Velocidades acima de $6\un{m/s}$ no conduto s\~ao sinalizadas no simulador, pois indicam perdas altas e risco de transientes.
+
+\subsection{Turbina e gerador}
+O rendimento da turbina \'e uma par\'abola em fun\c{c}\~ao da fra\c{c}\~ao de vaz\~ao $q=Q_t/Q_d$:
+\begin{equation}
+\eta_t(q) = \max\!\bigl[0,\ \eta_{max}-k\,(q-q_b)^2\bigr]\cdot m
+\end{equation}
+em que $m$ \'e um fator de penaliza\c{c}\~ao pela velocidade espec\'ifica (a seguir). Os par\^ametros est\~ao na Tabela~\ref{tab:turb}.
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lccccc}
+\toprule
+Turbina & $\eta_{max}$ & $q_b$ & $k$ & $q_{min}$ & Faixa de $n_s$\\
+\midrule
+Pelton & 0,91 & 0,70 & 0,25 & 0,10 & 4 a 70\\
+Francis & 0,93 & 0,85 & 0,90 & 0,40 & 50 a 450\\
+Kaplan & 0,92 & 0,70 & 0,30 & 0,20 & 300 a 1100\\
+\bottomrule
+\end{tabular}
+\caption{Par\^ametros das turbinas. Valores representativos, n\~ao de fabricantes. A Kaplan \'e considerada de dupla regula\c{c}\~ao.}
+\label{tab:turb}
+\end{table}
+
+A rota\c{c}\~ao s\'incrona do gerador, com $f=60\un{Hz}$, \'e
+\begin{equation}
+N = \frac{120\,f}{p} = \frac{7200}{p}\quad[\mathrm{rpm}]
+\end{equation}
+A velocidade espec\'ifica da turbina, calculada na vaz\~ao de projeto, com pot\^encia em kW, queda em m e rota\c{c}\~ao em rpm, \'e
+\begin{equation}
+n_s = \frac{N\,\sqrt{P_d}}{H_b^{\,5/4}},\qquad P_d = 9{,}81\,Q_d\,H_b\,(0{,}9)\quad[\mathrm{kW}]
+\end{equation}
+O simulador indica Pelton para $n_s<60$, Francis para $60\le n_s<330$ e Kaplan para $n_s\ge 330$. Se $n_s$ da turbina escolhida estiver fora da faixa da Tabela~\ref{tab:turb}, aplica-se a penaliza\c{c}\~ao
+\begin{equation}
+m = \max\!\bigl(0{,}55,\ 1-0{,}5\,\Delta\bigr),\qquad \Delta=\ln\frac{n_{s,\text{limite}}}{n_s}\ \text{ou}\ \ln\frac{n_s}{n_{s,\text{limite}}}
+\end{equation}
+e $m=1$ quando $n_s$ est\'a dentro da faixa.
+
+\subsection{Vaz\~oes ao longo do ano}
+A curva de perman\^encia (fra\c{c}\~ao do tempo $p$ em que a vaz\~ao \'e igualada ou superada) \'e modelada por uma distribui\c{c}\~ao lognormal:
+\begin{equation}
+Q(p) = Q_{50}\,\exp\!\bigl[\sigma\,z(p)\bigr],\qquad Q_{50}=\frac{Q_m}{\exp(\sigma^2/2)}
+\end{equation}
+em que $z(p)=\Phi^{-1}(1-p)$ \'e o quantil normal, calculado pela aproxima\c{c}\~ao 26.2.23 de Abramowitz e Stegun (erro absoluto menor que $4{,}5\times 10^{-4}$):
+\begin{equation}
+z \approx t - \frac{2{,}515517+0{,}802853\,t+0{,}010328\,t^2}{1+1{,}432788\,t+0{,}189269\,t^2+0{,}001308\,t^3},\quad t=\sqrt{-2\ln p}
+\end{equation}
+v\'alida para $p<0{,}5$, com simetria para $p\ge 0{,}5$. A vaz\~ao ecol\'ogica \'e $Q_e=(\%/100)\,Q_m$, mantida constante no rio.
+
+\subsection{Energia anual}
+A pot\^encia instalada \'e $P_n=P(Q_a=Q_d+Q_e)$. A pot\^encia m\'edia \'e obtida pela m\'edia da pot\^encia sobre $n=400$ pontos da curva de perman\^encia (regra do ponto m\'edio, $p_i=(i-\tfrac12)/n$), com disponibilidade de 95\,\%:
+\begin{equation}
+\bar{P}=0{,}95\cdot\frac{1}{n}\sum_{i=1}^{n}P\bigl[Q(p_i)\bigr],\qquad E_{ano}=8760\,\bar{P},\qquad FC=\frac{\bar{P}}{P_n}
+\end{equation}
+
+\subsection{Exemplo de c\'alculo}
+Condi\c{c}\~oes padr\~ao (PCH com turbina Francis): $H_b=60\un{m}$, $Q_a=Q_d=Q_m=8\un{m^3/s}$, $\sigma=0{,}6$, vaz\~ao ecol\'ogica de 10\,\%, $D_c=1{,}8\un{m}$, $L=400\un{m}$, a\c{c}o, 24 p\'olos.
+
+\textbf{Vaz\~oes e velocidade no conduto:}
+\begin{align*}
+Q_e &= 0{,}10\,Q_m = 0{,}10\cdot 8 = 0{,}8\un{m^3/s}\\
+Q_t &= \min(Q_a-Q_e,\ Q_d) = \min(8-0{,}8,\ 8) = 7{,}2\un{m^3/s}
+\end{align*}
+\begin{align*}
+v &= \tfrac{Q_t}{\pi D_c^2/4} = \tfrac{7{,}2}{\pi\cdot 1{,}8^2/4}\\
+v &= 2{,}83\un{m/s}
+\end{align*}
+
+\textbf{Perda de carga:}
+\begin{align*}
+Re &= v\,D_c/\nu = 2{,}83\cdot 1{,}8/10^{-6} = 5{,}09\times 10^{6}
+\end{align*}
+\begin{align*}
+f &= \tfrac{0{,}25}{\left[\log_{10}\left(\tfrac{\varepsilon}{3{,}7\,D_c}+\tfrac{5{,}74}{Re^{0{,}9}}\right)\right]^2}
+ = \tfrac{0{,}25}{\left[\log_{10}\left(\tfrac{0{,}000045}{3{,}7\cdot 1{,}8}+\tfrac{5{,}74}{(5{,}09\times 10^{6})^{0{,}9}}\right)\right]^2}\\
+f &= 0{,}0103
+\end{align*}
+\begin{align*}
+h_f &= 1{,}1\,f\,\tfrac{L}{D_c}\,\tfrac{v^2}{2g} = 1{,}1\cdot 0{,}0103\cdot\tfrac{400}{1{,}8}\cdot\tfrac{2{,}83^2}{2\cdot 9{,}81}\\
+h_f &= 1{,}03\un{m}\\
+H_l &= H_b - h_f = 60-1{,}03 = 58{,}97\un{m}
+\end{align*}
+
+\textbf{Rendimento e pot\^encia:}
+\begin{align*}
+q &= Q_t/Q_d = 7{,}2/8 = 0{,}90\\
+\eta_t &= \eta_{max}-k\,(q-q_b)^2 = 0{,}93-0{,}90\,(0{,}90-0{,}85)^2\\
+\eta_t &= 0{,}928
+\end{align*}
+\begin{align*}
+P &= \eta_t\,\eta_g\,\rho\,g\,Q_t\,H_l\\
+P &= 0{,}928\cdot 0{,}97\cdot 1000\cdot 9{,}81\cdot 7{,}2\cdot 58{,}97\\
+P &= 3{,}75\un{MW}
+\end{align*}
+
+\textbf{Rota\c{c}\~ao e velocidade espec\'ifica:}
+\begin{align*}
+N &= 7200/p = 7200/24 = 300\un{rpm}\\
+P_d &= 9{,}81\cdot 8\cdot 60\cdot 0{,}9 = 4238\un{kW}
+\end{align*}
+\begin{align*}
+n_s &= \tfrac{N\sqrt{P_d}}{H_b^{5/4}} = \tfrac{300\cdot\sqrt{4238}}{60^{1{,}25}}\\
+n_s &= 117 \;\Rightarrow\; \text{dentro da faixa Francis (50 a 450); } m=1
+\end{align*}
+
+\textbf{Energia anual:}
+\begin{align*}
+Q_{50} &= \tfrac{Q_m}{\exp(\sigma^2/2)} = \tfrac{8}{\exp(0{,}6^2/2)}\\
+Q_{50} &= 6{,}68\un{m^3/s}
+\end{align*}
+A pot\^encia instalada, com $Q_a=Q_d+Q_e=8{,}8\un{m^3/s}$, \'e $P_n\approx 4{,}07\un{MW}$. A m\'edia sobre a curva de perman\^encia, com disponibilidade de 95\,\%, resulta em $\bar{P}\approx 2{,}48\un{MW}$. Logo
+\begin{align*}
+E_{ano} &= 8760\,\bar{P} = 8760\cdot 2{,}48\\
+E_{ano} &\approx 21\,730\un{MWh}
+\end{align*}
+\begin{align*}
+FC &= \bar{P}/P_n = 2{,}48/4{,}07\\
+FC &\approx 0{,}61 = 61\,\%
+\end{align*}
+
+\subsection{Limita\c{c}\~oes}
+\begin{itemize}
+\item Os rendimentos das turbinas s\~ao curvas param\'etricas, n\~ao colinas de rendimento de fabricantes, e a queda bruta \'e constante (n\~ao h\'a varia\c{c}\~ao do n\'ivel do reservat\'orio nem do n\'ivel de jusante).
+\item A curva de perman\^encia lognormal \'e idealizada, sem sazonalidade, anos secos ou \'umidos, nem regras de opera\c{c}\~ao de reservat\'orio. O simulador representa uma usina a fio d'\'agua.
+\item N\~ao h\'a transientes hidr\'aulicos (golpe de ar\'ete), chamin\'e de equil\'ibrio, cavita\c{c}\~ao nem vertimento controlado.
+\item A disponibilidade (95\,\%), o rendimento do gerador (97\,\%) e as perdas localizadas (10\,\%) s\~ao valores fixos de refer\^encia.
+\item A anima\c{c}\~ao da cena \'e esquem\'atica e n\~ao est\'a em escala.
+\end{itemize}
+
+%=====================================================================
+\section{Considera\c{c}\~oes finais}
+Os tr\^es simuladores compartilham a mesma estrutura: modelo f\'isico de pot\^encia instant\^anea, perfil estat\'istico ou temporal da fonte e integra\c{c}\~ao num\'erica da energia. A Tabela~\ref{tab:resumo} resume as equa\c{c}\~oes centrais e os resultados nas condi\c{c}\~oes padr\~ao.
+\begin{table}[h]
+\centering\small
+\begin{tabular}{llcc}
+\toprule
+Simulador & Equa\c{c}\~ao central & Pot\^encia & Energia\\
+\midrule
+Solar & $P=P_{stc}\,\tfrac{G_{poa}}{1000}[1+\gamma_T(T_c-25)]\,\eta_{sis}$ & 297 W & 2,29 kWh/dia\\
+E\'olico & $P=\tfrac{1}{2}\rho A v^3 C_p\,\eta$ & 961 kW & 10\,450 MWh/ano\\
+Hidrel\'etrico & $P=\eta_t\eta_g\rho g Q_t H_l$ & 3,75 MW & 21\,730 MWh/ano\\
+\bottomrule
+\end{tabular}
+\caption{S\'intese dos modelos e resultados nas condi\c{c}\~oes padr\~ao (que n\~ao descrevem uma instala\c{c}\~ao real).}
+\label{tab:resumo}
+\end{table}
+
+\textbf{Recomenda\c{c}\~oes para uso e valida\c{c}\~ao.}
+\begin{itemize}
+\item Para o solar, comparar a curva e a energia di\'aria com o PVGIS (Comiss\~ao Europeia) para o mesmo local, inclina\c{c}\~ao e orienta\c{c}\~ao. Espera-se concord\^ancia no formato e na ordem de grandeza, n\~ao nos valores exatos.
+\item Para o e\'olico e o hidrel\'etrico, substituir as curvas param\'etricas por dados de fabricantes e por s\'eries medidas de vento e de vaz\~ao quando o objetivo for estimar uma instala\c{c}\~ao espec\'ifica.
+\item Citar sempre as limita\c{c}\~oes deste laudo ao apresentar resultados dos simuladores.
+\end{itemize}
+
+%=====================================================================
+\begin{thebibliography}{9}
+\bibitem{duffie} DUFFIE, J. A.; BECKMAN, W. A. \textbf{Solar Engineering of Thermal Processes}. 4. ed. Hoboken: Wiley, 2013.
+\bibitem{meinel} MEINEL, A. B.; MEINEL, M. P. \textbf{Applied Solar Energy: An Introduction}. Reading: Addison-Wesley, 1976.
+\bibitem{villalva} VILLALVA, M. G. \textbf{Energia Solar Fotovoltaica: Conceitos e Aplica\c{c}\~oes}. 2. ed. S\~ao Paulo: \'Erica, 2015.
+\bibitem{manwell} MANWELL, J. F.; McGOWAN, J. G.; ROGERS, A. L. \textbf{Wind Energy Explained: Theory, Design and Application}. 2. ed. Chichester: Wiley, 2009.
+\bibitem{burton} BURTON, T. et al. \textbf{Wind Energy Handbook}. 2. ed. Chichester: Wiley, 2011.
+\bibitem{swamee} SWAMEE, P. K.; JAIN, A. K. Explicit equations for pipe-flow problems. \textbf{Journal of the Hydraulics Division}, ASCE, v. 102, n. 5, p. 657--664, 1976.
+\bibitem{abramowitz} ABRAMOWITZ, M.; STEGUN, I. A. \textbf{Handbook of Mathematical Functions}. New York: Dover, 1972.
+\bibitem{souza} SOUZA, Z.; SANTOS, A. H. M.; BORTONI, E. C. \textbf{Centrais Hidrel\'etricas: Implanta\c{c}\~ao e Comissionamento}. 2. ed. Rio de Janeiro: Interci\^encia, 2009.
+\bibitem{pvgis} COMISS\~AO EUROPEIA. \textbf{PVGIS: Photovoltaic Geographical Information System}. Dispon\'ivel em: \url{https://re.jrc.ec.europa.eu/pvg_tools/}. Acesso em: dez. 2026.
+\end{thebibliography}
+
+\end{document}

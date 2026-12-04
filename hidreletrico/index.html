@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Simulador de usina hidrelétrica</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--tx:#1d1d1b;--mut:#6b6a63;--bd:#dedcd3;--ac:#1c86d9;--ac2:#e8890c;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15161a;--card:#1f2127;--tx:#ececE6;--mut:#9a9a92;--bd:#32343c;--ac:#4db3ff;--ac2:#ffa726;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#15161a;--card:#1f2127;--tx:#ececE6;--mut:#9a9a92;--bd:#32343c;--ac:#4db3ff;--ac2:#ffa726;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1600px;margin:0 auto;height:calc(100vh - var(--nav-h,0px) - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr);gap:10px 12px;padding:10px 14px}
+h1{grid-column:1/-1;margin:0;font-size:18px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px;margin:0}
+.left,.side{display:flex;flex-direction:column;gap:10px;min-height:0}.side{overflow:auto}
+.pane{display:flex;flex-direction:column;gap:4px;min-height:0}.pane.sky{flex:1.3}.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:1;min-height:0}
+.cv{position:relative;flex:1;min-height:0}.cv canvas{position:absolute;inset:0;width:100%;height:100%;display:block;border-radius:8px}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.m{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:5px 9px}.m b{display:block;font-size:16px}.m span{font-size:11px;color:var(--mut)}.m.big b{color:var(--ac);font-size:21px}
+.ctl{display:grid;gap:7px}label{display:block;font-size:13px;color:var(--mut)}label b{color:var(--tx);float:right}
+input[type=range]{width:100%;accent-color:var(--ac)}select{width:100%;font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx)}
+small{color:var(--mut)}.ct{font-size:12px;color:var(--mut)}.note small{font-size:11px;line-height:1.3}
+@media (max-width:900px){main{display:block;height:auto}.left,.side{margin-bottom:10px}.cv{flex:none;height:260px}.grid{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.row2{display:block}.row2 .card{margin-bottom:10px}.pane.sky{flex:none}}
+</style></head><body>
+<script src="../shared/nav.js" data-base="../"></script><main>
+<h1>💧 Simulador de usina hidrelétrica</h1>
+<div class="left">
+<div class="card pane sky"><div class="cv"><canvas id="sc"></canvas></div></div>
+<div class="grid" id="mets"></div>
+<div class="row2">
+<div class="card pane"><span class="ct">Curva de permanência de vazões (área azul: vazão turbinada ao longo do ano)</span><div class="cv"><canvas id="c1"></canvas></div></div>
+<div class="card pane"><span class="ct">Rendimento da turbina × vazão (escolhida em destaque; as outras em cinza)</span><div class="cv"><canvas id="c2"></canvas></div></div>
+</div></div>
+<div class="side"><div class="card"><div class="ctl" id="ctl"></div></div>
+<div class="card note"><small><b>Modelo:</b> P = η·ρ·g·Q·H<sub>líq</sub>, com H<sub>líq</sub> = H<sub>bruta</sub> − perdas no conduto (Darcy-Weisbach com fator de atrito de Swamee-Jain, mais 10 % de perdas localizadas). Rendimento da turbina parametrizado por tipo, penalizado quando a velocidade específica n<sub>s</sub> sai da faixa ideal; gerador e transformador com η = 97 %. Curva de permanência lognormal e disponibilidade de 95 % para a energia anual. É um modelo simplificado, ideal para estudo.</small></div></div>
+</main>
+<script>
+const $=id=>document.getElementById(id),nf=(v,d)=>v.toLocaleString("pt-BR",{minimumFractionDigits:d,maximumFractionDigits:d});
+const C=[["H","Queda bruta",2,1000,0,60," m",1],["Qn","Vazão afluente agora",.05,800,0,8," m³/s",1],["Qd","Vazão de projeto (turbinável)",.05,800,0,8," m³/s",1],["Qm","Vazão média de longo prazo",.05,800,0,8," m³/s",1],["sg","Variabilidade das vazões (σ)",.2,1.2,.05,.6,"",0],["eco","Vazão ecológica (% da média)",0,40,1,10," %",0],["D","Diâmetro do conduto",.1,12,0,1.8," m",1],["L","Comprimento do conduto",10,3000,10,400," m",0],["poles","Pólos do gerador",4,80,2,24,"",0]];
+const TY={p:{n:"Pelton",em:.91,qb:.7,k:.25,qmin:.1,ns:[4,70]},f:{n:"Francis",em:.93,qb:.85,k:.9,qmin:.4,ns:[50,450]},k:{n:"Kaplan",em:.92,qb:.7,k:.3,qmin:.2,ns:[300,1100]}};
+const EPS={a:45e-6,c:3e-4,p:1.5e-6};
+const EX=[["PCH com turbina Francis",{ty:"f",mat:"a",H:60,Qn:8,Qd:8,Qm:8,sg:.6,eco:10,D:1.8,L:400,poles:24}],["Baixa queda com Kaplan",{ty:"k",mat:"c",H:12,Qn:40,Qd:40,Qm:40,sg:.5,eco:10,D:5,L:60,poles:28}],["Alta queda com Pelton",{ty:"p",mat:"a",H:600,Qn:3,Qd:3,Qm:3,sg:.7,eco:10,D:.9,L:1800,poles:12}],["Microcentral rural",{ty:"f",mat:"p",H:10,Qn:.1,Qd:.1,Qm:.1,sg:.8,eco:10,D:.2,L:60,poles:8}],["Unidade de grande usina",{ty:"f",mat:"a",H:118,Qn:700,Qd:700,Qm:700,sg:.5,eco:10,D:10.5,L:200,poles:66}]];
+const pos=(c,x)=>Math.round(1000*Math.log(x/c[2])/Math.log(c[3]/c[2]));
+let h=`<div><label>Exemplo</label><select id="ex">${EX.map((e,i)=>`<option value="${i}">${e[0]}</option>`).join("")}</select></div>
+<div><label>Tipo de turbina</label><select id="ty"><option value="p">Pelton (alta queda)</option><option value="f" selected>Francis (média queda)</option><option value="k">Kaplan (baixa queda)</option></select></div>
+<div><label>Material do conduto forçado</label><select id="mat"><option value="a">Aço</option><option value="c">Concreto</option><option value="p">PEAD ou PVC</option></select></div>`;
+C.forEach(c=>h+=`<div><label>${c[1]} <b id="o${c[0]}"></b></label>${c[7]?`<input id="${c[0]}" type="range" min="0" max="1000" step="1" value="${pos(c,c[5])}">`:`<input id="${c[0]}" type="range" min="${c[2]}" max="${c[3]}" step="${c[4]||1}" value="${c[5]}">`}</div>`);
+$("ctl").innerHTML=h;
+let P={},S={},ang=0,last=0,tt=0,sx,sW,sH,parts=Array.from({length:40},()=>Math.random());
+const gv=c=>c[7]?c[2]*Math.pow(c[3]/c[2],+$(c[0]).value/1000):+$(c[0]).value;
+const fd=(c,x)=>nf(x,c[7]?(x<1?2:x<10?1:0):(c[4]&&c[4]<1?2:0));
+const fP=w=>w>=1e6?nf(w/1e6,2)+" MW":w>=1e3?nf(w/1e3,1)+" kW":nf(w,0)+" W";
+const cssv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function fit(c){const r=c.getBoundingClientRect(),d=devicePixelRatio||1;c.width=r.width*d;c.height=r.height*d;const x=c.getContext("2d");x.setTransform(d,0,0,d,0,0);return[x,r.width,r.height]}
+const AA=p=>{const t=Math.sqrt(-2*Math.log(p));return t-(2.515517+.802853*t+.010328*t*t)/(1+1.432788*t+.189269*t*t+.001308*t*t*t)},zUp=p=>p<.5?AA(p):-AA(1-p);
+function setup(){
+ P={ty:$("ty").value,mat:$("mat").value};C.forEach(c=>P[c[0]]=gv(c));
+ const T=TY[P.ty],A=Math.PI*P.D*P.D/4,eps=EPS[P.mat],Qeco=P.eco/100*P.Qm,N=7200/P.poles;
+ const hf=Q=>{if(Q<=0)return 0;const v=Q/A,Re=Math.max(v*P.D/1e-6,4000),f=.25/Math.pow(Math.log10(eps/(3.7*P.D)+5.74/Math.pow(Re,.9)),2);return 1.1*f*P.L/P.D*v*v/19.62};
+ const Pd=9.81*P.Qd*P.H*.9,ns=N*Math.sqrt(Pd)/Math.pow(P.H,1.25),dist=ns<T.ns[0]?Math.log(T.ns[0]/ns):ns>T.ns[1]?Math.log(ns/T.ns[1]):0,mult=Math.max(.55,1-.5*dist);
+ const eta=(q,t)=>{t=t||T;return Math.max(0,t.em-t.k*(q-t.qb)*(q-t.qb))*(t===T?mult:1)};
+ const pw=Qa=>{let Qt=Qa-Qeco;if(Qt<T.qmin*P.Qd)return 0;Qt=Math.min(Qt,P.Qd);const Hn=P.H-hf(Qt);return Hn<=0?0:eta(Qt/P.Qd)*.97*9810*Qt*Hn};
+ S={T,A,Qeco,N,hf,ns,mult,eta,pw,rec:ns<60?"Pelton":ns<330?"Francis":"Kaplan"};
+}
+function chart(cv,o){const[x,W,H]=fit(cv),m={l:46,r:10,t:10,b:30},w=W-m.l-m.r,h=H-m.t-m.b,y0=o.y0||0,X=v=>m.l+w*v/o.xm,Y=v=>m.t+h-h*(v-y0)/(o.ym-y0),mu=cssv("--mut"),bd=cssv("--bd"),ac=cssv("--ac"),b2=cssv("--ac2");
+ x.font="11px system-ui";x.lineWidth=1;
+ for(let i=0;i<=4;i++){const y=m.t+h-h*i/4;x.strokeStyle=bd;x.beginPath();x.moveTo(m.l,y);x.lineTo(W-m.r,y);x.stroke();x.fillStyle=mu;x.fillText(o.yt(y0+(o.ym-y0)*i/4),2,y+4)}
+ for(let i=0;i<=o.xn;i++){const v=o.xm*i/o.xn;x.fillStyle=mu;x.fillText(o.xt(v),X(v)-8,H-14)}
+ x.fillStyle=mu;x.fillText(o.xl,m.l+w/2-60,H-2);
+ if(o.bg){x.fillStyle=ac+"44";x.beginPath();x.moveTo(X(0),Y(y0));o.bg.forEach(p=>x.lineTo(X(p[0]),Y(p[1])));x.lineTo(X(o.xm),Y(y0));x.fill()}
+ if(o.hl){x.setLineDash([5,4]);x.strokeStyle=mu;x.beginPath();x.moveTo(m.l,Y(o.hl[0]));x.lineTo(W-m.r,Y(o.hl[0]));x.stroke();x.setLineDash([]);x.fillStyle=mu;x.fillText(o.hl[1],m.l+6,Y(o.hl[0])-4)}
+ const ln=(c,col,lw)=>{x.beginPath();c.forEach((p,i)=>i?x.lineTo(X(p[0]),Y(p[1])):x.moveTo(X(p[0]),Y(p[1])));x.strokeStyle=col;x.lineWidth=lw;x.stroke()};
+ (o.ex||[]).forEach(c=>ln(c,mu,1.5));ln(o.c,ac,2.5);
+ x.strokeStyle=b2;x.fillStyle=b2;x.lineWidth=1.5;x.beginPath();x.moveTo(X(o.mk[0]),m.t);x.lineTo(X(o.mk[0]),m.t+h);x.stroke();x.beginPath();x.arc(X(o.mk[0]),Y(o.mk[1]),5,0,7);x.fill()}
+function update(){
+ setup();const{T,A,Qeco,N,hf,ns,mult,eta,pw}=S;
+ const Qa=P.Qn,Qt0=Qa-Qeco,off=Qt0<T.qmin*P.Qd,Qt=off?0:Math.min(Qt0,P.Qd),hl=hf(Qt),Hn=P.H-hl,p=pw(Qa),v=Qt/A;
+ Object.assign(S,{Qt,off,hl,Hn,p,vN:v,spill:Math.max(0,Qt0-P.Qd)});
+ const Q50=P.Qm/Math.exp(P.sg*P.sg/2),Qp=q=>Q50*Math.exp(P.sg*zUp(q)),Pn=pw(P.Qd+Qeco),n=400;
+ let sum=0;for(let i=0;i<n;i++)sum+=pw(Qp((i+.5)/n));const avg=sum/n*.95,E=avg*8.76,cf=Pn>0?avg/Pn:0;
+ const M=(l,v,c)=>`<div class="m ${c||""}"><span>${l}</span><b>${v}</b></div>`;
+ $("mets").innerHTML=M("Potência agora",fP(p),"big")+M("Energia por ano",E>=1e6?nf(E/1e6,2)+" GWh":E>=1e3?nf(E/1e3,1)+" MWh":nf(E,0)+" kWh","big")+M("Fator de capacidade",nf(cf*100,1)+" %")+M("Equivale a",nf(E/2000,E/2000<10?1:0)+" casas")+M("Potência instalada",fP(Pn))+
+  M("Queda líquida",nf(Hn,1)+" m")+M("Vazão turbinada",nf(Qt,Qt<10?2:1)+" m³/s")+M("Rendimento da turbina",Qt>0?nf(eta(Qt/P.Qd)*100,1)+" %":"–")+M("Perda no conduto",nf(hl,2)+" m ("+nf(hl/P.H*100,1)+" %)")+M("Velocidade no conduto",nf(v,1)+" m/s"+(v>6?" ⚠":""))
+  +"";
+ $("mets").innerHTML+=`<div class="m" style="grid-column:span 5"><span>Rotação síncrona e velocidade específica</span><b>${nf(N,0)} rpm · nₛ = ${nf(ns,0)} → turbina indicada: ${S.rec}${mult<.97?" (a escolhida está fora da faixa ideal)":""}</b></div>`;
+ S.st=off?`Turbina desligada (vazão abaixo do mínimo técnico de ${nf(T.qmin*P.Qd+Qeco,2)} m³/s)`:S.spill>0?`Vertendo ${nf(S.spill,1)} m³/s (acima da vazão de projeto)`:mult<.97?"Turbina fora da faixa ideal de velocidade específica: rendimento reduzido":"Gerando em regime normal";
+ const ym=Math.max(P.Qd*1.5,P.Qm*2.5),fc=[],bg=[];for(let i=1;i<200;i++){const pp=i/200,q=Qp(pp),tq=q-Qeco>=T.qmin*P.Qd?Math.min(q-Qeco,P.Qd):0;fc.push([pp*100,Math.min(q,ym)]);bg.push([pp*100,Math.min(tq,ym)])}
+ let bp=.5,bd=1e9;for(let i=1;i<1000;i++){const d=Math.abs(Math.log(Qp(i/1000)/Math.max(Qa,1e-6)));if(d<bd){bd=d;bp=i/1000}}
+ chart($("c1"),{xm:100,ym,xn:5,xt:v=>v+"%",yt:v=>nf(v,v<10?1:0),xl:"percentual do tempo em que a vazão é igualada ou superada",c:fc,bg,hl:P.Qd<ym?[P.Qd,"Vazão de projeto"]:null,mk:[bp*100,Math.min(Qa,ym)]});
+ const cv=t=>{const a=[];for(let q=TY[t].qmin;q<=1.2;q+=.02)a.push([q,t===P.ty?eta(q):eta(q,TY[t])]);return a};
+ const q=Qt/P.Qd;chart($("c2"),{xm:1.2,ym:1,y0:.5,xn:6,xt:v=>nf(v*100,0)+"%",yt:v=>nf(v*100,0)+"%",xl:"vazão turbinada ÷ vazão de projeto",c:cv(P.ty),ex:Object.keys(TY).filter(t=>t!==P.ty).map(cv),mk:[Math.min(q,1.2),off?.5:eta(q)]});
+ C.forEach(c=>$("o"+c[0]).textContent=fd(c,P[c[0]])+c[6]);
+ [sx,sW,sH]=fit($("sc"));
+}
+function drawScene(dt){
+ const x=sx,W=sW,H=sH;if(!x||!S.T)return;const lh=Math.min(1,Math.log(P.H/2)/Math.log(500)),yT=H*.12,yW=yT+H*.74*(.35+.65*lh),yB=yT+(yW-yT)*.92,dx=W*.26,px=W*.6,r=H*.055,tY=yW-H*.075,ty=P.ty,water="#2d7fc4";
+ const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,"#8cc4f0");g.addColorStop(1,"#dff0fb");x.fillStyle=g;x.fillRect(0,0,W,H);
+ x.fillStyle="#6b5a48";x.beginPath();x.moveTo(0,H);x.lineTo(0,yB);x.lineTo(dx,yB);x.lineTo(dx+W*.08,yW+H*.02);x.lineTo(W,yW+H*.02);x.lineTo(W,H);x.fill();
+ x.fillStyle=water;x.fillRect(0,yT,dx,yB-yT);
+ if(S.spill>0){x.fillStyle="rgba(190,225,255,.85)";x.fillRect(dx+8,yT-10,5+Math.min(12,S.spill/P.Qd*10),yW-yT+12)}
+ x.fillStyle="#b9c0c4";x.beginPath();x.moveTo(dx-10,yT-8);x.lineTo(dx+12,yT-8);x.lineTo(dx+W*.08,yW+H*.02);x.lineTo(dx-10,yB);x.fill();
+ x.fillStyle=water;x.fillRect(px+W*.07,yW,W-px-W*.07,H*.022);
+ x.fillStyle="#cfd6da";x.fillRect(px-W*.07,yW-H*.15,W*.12,H*.17);x.fillStyle="#8a949a";x.beginPath();x.moveTo(px-W*.08,yW-H*.15);x.lineTo(px-W*.01,yW-H*.2);x.lineTo(px+W*.06,yW-H*.15);x.fill();
+ x.fillStyle="#3b4650";x.beginPath();x.arc(px,tY,r*1.2,0,7);x.fill();
+ const ax=dx-4,ay=yT+(yB-yT)*.8,bx=px-W*.07,by=tY+(ty==="p"?r*.8:0),len=Math.hypot(bx-ax,by-ay),lw=4+Math.min(18,Math.sqrt(P.D)*5);
+ x.lineCap="round";x.strokeStyle="#7d8a93";x.lineWidth=lw;x.beginPath();x.moveTo(ax,ay);x.lineTo(bx,by);x.stroke();x.strokeStyle="#4da3e6";x.lineWidth=lw*.6;x.stroke();
+ const sp=Math.min(200,S.vN*25);x.fillStyle="#d5efff";parts.forEach((t,i)=>{parts[i]=(t+sp*dt/len)%1;const u=parts[i];x.beginPath();x.arc(ax+(bx-ax)*u,ay+(by-ay)*u,Math.max(1.5,lw*.16),0,7);x.fill()});
+ x.save();x.translate(px,tY);x.rotate(ang);x.fillStyle="#d8dee2";
+ if(ty==="p"){x.beginPath();x.arc(0,0,r*.8,0,7);x.fill();for(let i=0;i<16;i++){const a=i*Math.PI/8;x.beginPath();x.arc(Math.cos(a)*r*.9,Math.sin(a)*r*.9,r*.17,0,7);x.fill()}}
+ else{const nb=ty==="k"?4:12;for(let i=0;i<nb;i++){x.rotate(2*Math.PI/nb);x.beginPath();x.ellipse(r*.5,0,r*.5,r*(ty==="k"?.17:.08),0,0,7);x.fill()}}
+ x.restore();
+ tt+=dt;if(S.Qt>0){x.strokeStyle="rgba(255,255,255,.6)";x.lineWidth=1.5;for(let i=0;i<6;i++){const u=((tt*60+i*70)%(W*.3)),X=px+W*.08+u;if(X<W-8){x.beginPath();x.moveTo(X,yW+H*.011);x.lineTo(X+14,yW+H*.011);x.stroke()}}}
+ const x1=W*.8,x2=W*.92,yN=yT+(S.hl/P.H)*(yW-yT);x.setLineDash([5,4]);x.strokeStyle="#10324d";x.lineWidth=1;x.beginPath();x.moveTo(dx,yT);x.lineTo(W-6,yT);x.moveTo(px+W*.06,yN);x.lineTo(W-6,yN);x.moveTo(px+W*.06,yW);x.lineTo(W-6,yW);x.stroke();x.setLineDash([]);
+ x.lineWidth=2;[[x1,yT,yW],[x2,yN,yW]].forEach(([X,a,b])=>{x.beginPath();x.moveTo(X,a);x.lineTo(X,b);x.moveTo(X-4,a+7);x.lineTo(X,a);x.lineTo(X+4,a+7);x.moveTo(X-4,b-7);x.lineTo(X,b);x.lineTo(X+4,b-7);x.stroke()});
+ x.font="12px system-ui";x.fillStyle="#10324d";x.textAlign="right";x.fillText(`H bruta = ${nf(P.H,P.H<10?1:0)} m`,x1-6,(yT+yW)/2);x.fillText(`H líq. = ${nf(S.Hn,1)} m`,x2-6,(yN+yW)/2+16);x.textAlign="left";
+ x.fillStyle="#fff";x.fillText("reservatório",10,yT+20);x.fillText("rio (jusante)",px+W*.09,yW+H*.05);x.fillStyle="#10324d";x.fillText("casa de força",px-W*.06,yW-H*.16);
+ x.font="bold 12px system-ui";const tw=x.measureText(S.st).width;x.fillStyle="rgba(0,0,0,.55)";x.fillRect(8,8,tw+16,22);x.fillStyle="#fff";x.fillText(S.st,16,24);
+}
+function frame(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;if(S.T&&!S.off)ang+=Math.min(S.N*2*Math.PI/60*.35,7)*dt;drawScene(dt);requestAnimationFrame(frame)}
+$("ex").onchange=e=>{const v=EX[+e.target.value][1];$("ty").value=v.ty;$("mat").value=v.mat;C.forEach(c=>{$(c[0]).value=c[7]?pos(c,v[c[0]]):v[c[0]]});update()};
+document.querySelectorAll("#ctl input,#ctl select").forEach(e=>{if(e.id!=="ex")e.addEventListener("input",update)});
+addEventListener("resize",update);update();requestAnimationFrame(frame);
+</script></body></html>
